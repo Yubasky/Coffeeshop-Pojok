@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>403 Akses Ditolak — Pojok UKM Tanjung Gading</title>
-    <link rel="stylesheet" href="<?= base_url('assets/css/app.css') ?>">
+    <link rel="stylesheet" href="<?= \App\Services\UiHelper::assetUrl('assets/css/app.css') ?>">
 </head>
 <body>
 <div class="mobile-wrapper">
