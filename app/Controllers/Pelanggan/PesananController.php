@@ -5,6 +5,7 @@ namespace App\Controllers\Pelanggan;
 use App\Controllers\BaseController;
 use App\Models\LogAktivitasModel;
 use App\Models\MenuModel;
+use App\Models\PenggunaModel;
 use App\Services\DbHelper;
 use App\Services\MockDataService;
 use App\Services\PesananService;
@@ -373,6 +374,79 @@ class PesananController extends BaseController
             'user'        => $user,
             'orders'      => $orders,
         ]);
+    }
+
+    public function ubahPassword()
+    {
+        $currentPassword = (string) $this->request->getPost('current_password');
+        $newPassword     = (string) $this->request->getPost('new_password');
+        $confirmPassword = (string) $this->request->getPost('confirm_password');
+
+        if ($currentPassword === '' || $newPassword === '' || $confirmPassword === '') {
+            return redirect()->to('/pelanggan/akun')
+                ->with('error', 'Semua kolom kata sandi wajib diisi.')
+                ->with('password_open', true);
+        }
+
+        if (strlen($newPassword) < 8) {
+            return redirect()->to('/pelanggan/akun')
+                ->with('error', 'Kata sandi baru minimal 8 karakter.')
+                ->with('password_open', true);
+        }
+
+        if ($newPassword !== $confirmPassword) {
+            return redirect()->to('/pelanggan/akun')
+                ->with('error', 'Konfirmasi kata sandi baru tidak cocok.')
+                ->with('password_open', true);
+        }
+
+        if ($newPassword === $currentPassword) {
+            return redirect()->to('/pelanggan/akun')
+                ->with('error', 'Kata sandi baru harus berbeda dari kata sandi saat ini.')
+                ->with('password_open', true);
+        }
+
+        if (DbHelper::isReady()) {
+            $user        = session()->get('user');
+            $pelangganId = (int) ($user['id'] ?? 0);
+
+            $penggunaModel = new PenggunaModel();
+            $userRow       = $penggunaModel->find($pelangganId);
+
+            if (! $userRow || ! password_verify($currentPassword, (string) $userRow['password_hash'])) {
+                return redirect()->to('/pelanggan/akun')
+                    ->with('error', 'Kata sandi saat ini tidak sesuai.')
+                    ->with('password_open', true);
+            }
+
+            $penggunaModel->update($pelangganId, [
+                'password_hash'    => password_hash($newPassword, PASSWORD_BCRYPT),
+                'waktu_diperbarui' => date('Y-m-d H:i:sP'),
+            ]);
+
+            (new LogAktivitasModel())->catat(
+                $pelangganId,
+                'UBAH_PASSWORD',
+                'pengguna',
+                $pelangganId,
+                ['username' => $userRow['username'], 'peran' => $userRow['peran']],
+                'Pelanggan mengubah kata sandi akun sendiri'
+            );
+
+            return redirect()->to('/pelanggan/akun')
+                ->with('success', 'Kata sandi berhasil diperbarui.');
+        }
+
+        MockDataService::initSession();
+        $user = session()->get('user') ?? ['nama' => 'Pelanggan', 'username' => 'pelanggan'];
+        MockDataService::addAudit(
+            ($user['nama'] ?? 'Pelanggan') . ' / PELANGGAN',
+            'UBAH_PASSWORD',
+            $user['username'] ?? 'pelanggan'
+        );
+
+        return redirect()->to('/pelanggan/akun')
+            ->with('success', 'Kata sandi berhasil diperbarui (mode simulasi).');
     }
 
     private function validateCartItems(array $rawItems): array

@@ -45,6 +45,33 @@ $initials = strtoupper(substr($parts[0] ?? 'P', 0, 1) . substr($parts[1] ?? '', 
     <?php endif; ?>
 </div>
 
+<details class="card password-card" <?= session()->getFlashdata('password_open') ? 'open' : '' ?>>
+    <summary class="password-summary">
+        <div>
+            <div style="font-weight:800; font-size:15px;">Ubah kata sandi</div>
+            <div style="font-size:12.5px; color:var(--text-muted);">Perbarui keamanan akun Anda</div>
+        </div>
+        <span class="btn btn-sm">Ubah</span>
+    </summary>
+
+    <form action="<?= site_url('pelanggan/akun/password') ?>" method="post" style="margin-top:14px;">
+        <?= csrf_field() ?>
+        <div class="form-group">
+            <label for="current-password" class="form-label">Kata sandi saat ini</label>
+            <input type="password" id="current-password" name="current_password" class="input" required autocomplete="current-password" placeholder="Masukkan kata sandi saat ini">
+        </div>
+        <div class="form-group">
+            <label for="new-password" class="form-label">Kata sandi baru</label>
+            <input type="password" id="new-password" name="new_password" class="input" required minlength="8" autocomplete="new-password" placeholder="Minimal 8 karakter">
+        </div>
+        <div class="form-group">
+            <label for="confirm-password" class="form-label">Konfirmasi kata sandi baru</label>
+            <input type="password" id="confirm-password" name="confirm_password" class="input" required minlength="8" autocomplete="new-password" placeholder="Ulangi kata sandi baru">
+        </div>
+        <button type="submit" class="btn btn-primary btn-block">Simpan Kata Sandi</button>
+    </form>
+</details>
+
 <div class="card" style="margin-bottom:16px;">
     <div style="font-weight:800; font-size:15px; margin-bottom:4px;">Pojok UKM Tanjung Gading</div>
     <div style="font-size:12.5px; color:var(--text-muted);">

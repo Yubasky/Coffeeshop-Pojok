@@ -89,8 +89,12 @@ class AuthController extends BaseController
                 'Login berhasil sebagai ' . $sessionUser['role']
             );
 
+            $welcome = $sessionUser['role'] === 'PELANGGAN'
+                ? 'Halo, ' . $sessionUser['nama'] . '! Selamat datang kembali.'
+                : 'Selamat datang, ' . $sessionUser['nama'] . ' (' . $sessionUser['role'] . ').';
+
             return $this->redirectByRole($sessionUser['role'])
-                ->with('success', 'Selamat datang, ' . $sessionUser['nama'] . ' (' . $sessionUser['role'] . ').');
+                ->with('success', $welcome);
         }
 
         // Fallback Mode Mock Session (jika DB PostgreSQL belum dikonfigurasi)
@@ -117,8 +121,12 @@ class AuthController extends BaseController
             $selectedUser['username']
         );
 
+        $welcome = $selectedUser['role'] === 'PELANGGAN'
+            ? 'Halo, ' . $selectedUser['nama'] . '! Selamat datang kembali.'
+            : 'Selamat datang, ' . $selectedUser['nama'] . ' (' . $selectedUser['role'] . ').';
+
         return $this->redirectByRole($selectedUser['role'])
-            ->with('success', 'Selamat datang, ' . $selectedUser['nama'] . ' (' . $selectedUser['role'] . ').');
+            ->with('success', $welcome);
     }
 
     public function attemptRegister()

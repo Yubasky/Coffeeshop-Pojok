@@ -33,14 +33,9 @@
             </a>
         </header>
 
-        <main class="mobile-content">
-            <?php if (session()->getFlashdata('success')): ?>
-                <div class="alert alert-success"><?= esc(session()->getFlashdata('success')) ?></div>
-            <?php endif; ?>
-            <?php if (session()->getFlashdata('error')): ?>
-                <div class="alert alert-error"><?= esc(session()->getFlashdata('error')) ?></div>
-            <?php endif; ?>
+        <?= $this->include('partials/toast') ?>
 
+        <main class="mobile-content">
             <?= $this->renderSection('content') ?>
         </main>
 

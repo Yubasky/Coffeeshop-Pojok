@@ -27,6 +27,7 @@ $routes->group('pelanggan', ['filter' => ['auth', 'role:PELANGGAN']], static fun
     $routes->get('status/(:segment)', 'Pelanggan\PesananController::status/$1');
     $routes->post('status/(:segment)/batal', 'Pelanggan\PesananController::batal/$1');
     $routes->get('akun', 'Pelanggan\PesananController::akun');
+    $routes->post('akun/password', 'Pelanggan\PesananController::ubahPassword');
 });
 
 // Workspace Staf Terpadu Double Job: Kasir + Barista (FR-08 - FR-13, FR-19)

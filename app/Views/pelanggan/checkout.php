@@ -83,7 +83,7 @@
             </div>
             <div style="font-size:12.5px; color:var(--text-muted);">
                 <div id="pay-guide-title" style="font-weight:700; color:var(--text); margin-bottom:2px;">Scan QRIS toko</div>
-                <span id="pay-guide-desc">Bayar sesuai total Rp <?= number_format($totalRp, 0, ',', '.') ?>. Akan diverifikasi oleh kasir.</span>
+                <span id="pay-guide-desc">Kode QRIS untuk di-scan akan muncul setelah pesanan dibuat. Bayar sesuai total Rp <?= number_format($totalRp, 0, ',', '.') ?> &amp; diverifikasi kasir.</span>
             </div>
         </div>
 
@@ -123,7 +123,7 @@
             document.getElementById('btn-submit-bayar').textContent = 'Pesan & Bayar di Kasir (' + totalTxt + ')';
         } else {
             document.getElementById('pay-guide-title').textContent = 'Scan QRIS toko';
-            document.getElementById('pay-guide-desc').textContent = 'Bayar sesuai total ' + totalTxt + '. Akan diverifikasi oleh kasir.';
+            document.getElementById('pay-guide-desc').textContent = 'Kode QRIS untuk di-scan akan muncul setelah pesanan dibuat. Bayar sesuai total ' + totalTxt + ' & diverifikasi kasir.';
             document.getElementById('btn-submit-bayar').textContent = 'Bayar ' + totalTxt;
         }
     }

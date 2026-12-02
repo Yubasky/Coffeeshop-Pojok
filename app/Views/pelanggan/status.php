@@ -79,6 +79,33 @@
         <?php endif; ?>
     </div>
 
+    <?php if (! $isLunas && ! $isBatal && strcasecmp((string) ($order['metode'] ?? ''), 'QRIS') === 0): ?>
+        <!-- Kartu QRIS Statis -->
+        <div class="card qris-card" style="margin-bottom:14px;">
+            <div style="display:flex; justify-content:space-between; align-items:center; width:100%; margin-bottom:10px;">
+                <span style="font-weight:800; font-size:14.5px;">QRIS Pojok UKM Tanjung Gading</span>
+                <span class="badge badge-orange">QRIS Statis</span>
+            </div>
+
+            <img src="<?= base_url('assets/qris-pojok-ukm.png') ?>" alt="QRIS Pojok UKM Tanjung Gading" class="qris-img">
+
+            <div style="font-size:13px; font-weight:700; margin-top:10px;">
+                Total bayar: <span style="color:var(--accent);">Rp <?= number_format($order['total'], 0, ',', '.') ?></span>
+            </div>
+            <div style="font-size:12px; color:var(--text-muted); margin-top:2px;">
+                Kode pesanan: <strong><?= esc($order['kode']) ?></strong>
+            </div>
+
+            <a href="<?= base_url('assets/qris-pojok-ukm.png') ?>" download="QRIS-<?= esc($order['kode']) ?>.png" class="btn btn-sm" style="margin-top:10px;">
+                Simpan / Download QRIS
+            </a>
+
+            <div style="font-size:12px; color:var(--text-muted); margin-top:10px; text-align:center;">
+                Scan QRIS di atas, bayar sesuai total tagihan, lalu tunjukkan bukti bayar &amp; kode pesanan ke kasir untuk verifikasi.
+            </div>
+        </div>
+    <?php endif; ?>
+
     <!-- Ringkasan Pesanan -->
     <div class="card" style="margin-bottom:14px;">
         <div style="font-weight:700; margin-bottom:10px;">Ringkasan · <?= esc($order['layanan']) ?></div>

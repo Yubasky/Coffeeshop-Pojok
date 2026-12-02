@@ -22,6 +22,8 @@
         </div>
     </header>
 
+    <?= $this->include('partials/toast') ?>
+
     <main class="auth-container">
         <div class="auth-grid">
             <!-- Panel Info Kedai -->
@@ -49,13 +51,6 @@
 
             <!-- Panel Form Masuk / Daftar -->
             <section class="auth-form-panel">
-                <?php if (session()->getFlashdata('success')): ?>
-                    <div class="alert alert-success"><?= esc(session()->getFlashdata('success')) ?></div>
-                <?php endif; ?>
-                <?php if (session()->getFlashdata('error')): ?>
-                    <div class="alert alert-error"><?= esc(session()->getFlashdata('error')) ?></div>
-                <?php endif; ?>
-
                 <?= $this->renderSection('content') ?>
             </section>
         </div>
