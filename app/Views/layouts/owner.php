@@ -1,5 +1,6 @@
 <?php
-$alertCount = count(\App\Services\MockDataService::getAlertBahan());
+$alertCount = \App\Services\NavStatsService::getAlertBahanCount();
+$shift      = \App\Services\NavStatsService::getActiveShiftSummary();
 ?>
 <!DOCTYPE html>
 <html lang="id">
@@ -18,12 +19,14 @@ $alertCount = count(\App\Services\MockDataService::getAlertBahan());
         <img class="brand-logo" src="<?= base_url('assets/logo-pojok-ukm.png') ?>" alt="Logo Pojok UKM">
         <div>
             <div class="brand-title">POJOK UKM TANJUNG GADING</div>
-            <div style="font-size:12.5px; color:var(--text-muted);">Workspace Owner (Pantau Jarak Jauh) · 19 Nov 2026 · 09.41 WIB</div>
+            <div style="font-size:12.5px; color:var(--text-muted);">Workspace Owner (Pantau Jarak Jauh) · <?= date('d M Y · H.i') ?> WIB</div>
         </div>
     </div>
     <div style="display:flex; align-items:center; gap:8px;">
-        <span class="badge badge-green">● Toko buka</span>
-        <span class="badge badge-gray">Owner · <?= esc(session()->get('user')['nama'] ?? 'Maya') ?></span>
+        <span class="badge <?= ! empty($shift['aktif']) ? 'badge-green' : 'badge-gray' ?>">
+            ● <?= ! empty($shift['aktif']) ? 'Toko buka' : 'Shift tutup' ?>
+        </span>
+        <span class="badge badge-gray">Owner · <?= esc(session()->get('user')['nama'] ?? 'Owner') ?></span>
         <a href="<?= site_url('logout') ?>" class="btn btn-sm btn-danger-soft">Keluar</a>
     </div>
 </header>
@@ -47,23 +50,13 @@ $alertCount = count(\App\Services\MockDataService::getAlertBahan());
         </div>
 
         <div style="margin-top:24px;">
-            <?php
-            if (\App\Services\DbHelper::isReady()) {
-                $activeShift = (new \App\Models\ShiftModel())->getActiveShift();
-                $shift       = [
-                    'jenis'   => $activeShift['jenis_shift'] ?? 'Tutup',
-                    'jam'     => $activeShift ? (($activeShift['jenis_shift'] === 'PAGI') ? '08.00–15.00 WIB' : '15.00–22.00 WIB') : 'Belum ada shift aktif',
-                    'kasir'   => $activeShift['nama_kasir_pembuka'] ?? '-',
-                ];
-            } else {
-                $shift = \App\Services\MockDataService::getShift();
-            }
-            ?>
             <div class="card" style="background:var(--surface-muted); padding:12px 14px; margin-bottom:12px; box-shadow:none;">
-                <div style="font-weight:700; font-size:13px;">Shift <?= esc(ucfirst(strtolower($shift['jenis'] ?? 'Pagi'))) ?> (Staf Tunggal)</div>
+                <div style="font-weight:700; font-size:13px;">
+                    <?= ! empty($shift['aktif']) ? 'Shift ' . esc(ucfirst(strtolower($shift['jenis'] ?? 'Pagi'))) . ' (Aktif)' : 'Shift Belum Dibuka' ?>
+                </div>
                 <div style="font-size:12px; color:var(--text-muted); margin-top:4px;">
-                    <?= esc($shift['jam'] ?? '08.00–15.00 WIB') ?><br>
-                    Petugas: <?= esc($shift['kasir'] ?? 'Rina') ?><br>
+                    <?= esc($shift['jam'] ?? 'Belum ada shift aktif') ?><br>
+                    Petugas: <?= esc($shift['kasir'] ?? '-') ?><br>
                     Mode: Kasir &amp; Barista
                 </div>
             </div>

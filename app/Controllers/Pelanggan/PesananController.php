@@ -3,14 +3,41 @@
 namespace App\Controllers\Pelanggan;
 
 use App\Controllers\BaseController;
+use App\Models\LogAktivitasModel;
+use App\Models\MenuModel;
+use App\Services\DbHelper;
 use App\Services\MockDataService;
+use App\Services\PesananService;
+use Throwable;
 
 class PesananController extends BaseController
 {
     public function checkout()
     {
-        MockDataService::initSession();
-        $cart = MockDataService::getCart();
+        if (DbHelper::isReady()) {
+            $cart      = session()->get('mock_cart') ?? [];
+            $validCart = [];
+            if (! empty($cart)) {
+                $menuModel = new MenuModel();
+                foreach ($cart as $item) {
+                    $m = $menuModel->find((int) ($item['menu_id'] ?? 0));
+                    if ($m && DbHelper::toBool($m['aktif'])) {
+                        $validCart[] = [
+                            'menu_id' => (int) $m['menu_id'],
+                            'nama'    => $m['nama'],
+                            'harga'   => (int) $m['harga'],
+                            'qty'     => max(1, min(99, (int) ($item['qty'] ?? 1))),
+                            'catatan' => (string) ($item['catatan'] ?? ''),
+                        ];
+                    }
+                }
+                session()->set('mock_cart', $validCart);
+            }
+            $cart = $validCart;
+        } else {
+            MockDataService::initSession();
+            $cart = MockDataService::getCart();
+        }
 
         $totalQty = 0;
         $totalRp  = 0;
@@ -31,6 +58,33 @@ class PesananController extends BaseController
 
     public function store()
     {
+        $catatan = trim((string) $this->request->getPost('catatan'));
+        if (mb_strlen($catatan) > 100) {
+            return redirect()->back()->with('error', 'Catatan racikan maksimal 100 karakter.');
+        }
+
+        if (DbHelper::isReady()) {
+            $cart = session()->get('mock_cart') ?? [];
+            if (empty($cart)) {
+                return redirect()->to('/pelanggan/katalog')->with('error', 'Keranjang Anda masih kosong.');
+            }
+
+            $user        = session()->get('user');
+            $pelangganId = (int) ($user['id'] ?? 0);
+            $nama        = (string) ($user['nama'] ?? 'Pelanggan');
+
+            try {
+                $hasil = (new PesananService())->buatPesananMandiri($pelangganId, $nama, $cart, $catatan);
+            } catch (Throwable $e) {
+                return redirect()->back()->with('error', $e->getMessage());
+            }
+
+            session()->set('mock_cart', []);
+
+            return redirect()->to('/pelanggan/status/' . $hasil['nomor_pesanan'])
+                ->with('success', 'Pesanan ' . $hasil['nomor_pesanan'] . ' berhasil dibuat. Silakan selesaikan pembayaran di kasir.');
+        }
+
         MockDataService::initSession();
         $cart = MockDataService::getCart();
 
@@ -44,8 +98,6 @@ class PesananController extends BaseController
         }
 
         $metode  = (string) ($this->request->getPost('metode') ?? 'QRIS');
-        $catatan = trim((string) $this->request->getPost('catatan'));
-
         $totalRp = 0;
         $items   = [];
         foreach ($cart as $c) {
@@ -55,7 +107,7 @@ class PesananController extends BaseController
 
         $orders = MockDataService::getOrders();
         $nextId = count($orders) + 1;
-        $kode   = 'ORD-20261119-' . str_pad((string) $nextId, 4, '0', STR_PAD_LEFT);
+        $kode   = 'ORD-' . date('Ymd') . '-' . str_pad((string) $nextId, 4, '0', STR_PAD_LEFT);
         $user   = session()->get('user');
 
         $newOrder = [
@@ -86,6 +138,48 @@ class PesananController extends BaseController
 
     public function status(?string $kodePesanan = null)
     {
+        if (DbHelper::isReady()) {
+            $user        = session()->get('user');
+            $pelangganId = (int) ($user['id'] ?? 0);
+            $service     = new PesananService();
+
+            if ($kodePesanan !== null && trim($kodePesanan) !== '') {
+                $order = $service->getPesananByNomor($kodePesanan);
+                if (! $order) {
+                    return redirect()->to('/pelanggan/status')->with('error', 'Pesanan "' . $kodePesanan . '" tidak ditemukan.');
+                }
+
+                // BR-09 / FR-11: Pelanggan hanya boleh mengakses pesanannya sendiri
+                if ((int) ($order['dibuat_oleh_id'] ?? 0) !== $pelangganId) {
+                    (new LogAktivitasModel())->catat(
+                        $pelangganId,
+                        'AKSES_DITOLAK',
+                        'pesanan',
+                        (int) $order['id'],
+                        ['nomor_pesanan' => $kodePesanan, 'peran' => $user['role'] ?? 'PELANGGAN'],
+                        'Pelanggan mencoba mengakses pesanan milik akun lain (' . $kodePesanan . ')'
+                    );
+
+                    return $this->response
+                        ->setStatusCode(403)
+                        ->setBody(view('errors/html/error_403', [
+                            'role' => $user['role'] ?? 'PELANGGAN',
+                            'path' => 'pelanggan/status/' . $kodePesanan,
+                        ]));
+                }
+            } else {
+                $orders = $service->getPesananPelanggan($pelangganId, 1);
+                $order  = $orders[0] ?? null;
+            }
+
+            return view('pelanggan/status', [
+                'title'       => 'Status Pesanan — Pojok UKM Tanjung Gading',
+                'topbarRight' => 'Detail pesanan',
+                'activeTab'   => 'pesanan',
+                'order'       => $order,
+            ]);
+        }
+
         MockDataService::initSession();
         $orders = MockDataService::getOrders();
 
@@ -109,6 +203,20 @@ class PesananController extends BaseController
 
     public function akun()
     {
+        if (DbHelper::isReady()) {
+            $user        = session()->get('user') ?? ['id' => 0, 'nama' => 'Pelanggan', 'username' => 'pelanggan', 'role' => 'PELANGGAN'];
+            $pelangganId = (int) ($user['id'] ?? 0);
+            $orders      = (new PesananService())->getPesananPelanggan($pelangganId, 10);
+
+            return view('pelanggan/akun', [
+                'title'       => 'Akun Pelanggan — Pojok UKM Tanjung Gading',
+                'topbarRight' => 'Akun saya',
+                'activeTab'   => 'akun',
+                'user'        => $user,
+                'orders'      => $orders,
+            ]);
+        }
+
         MockDataService::initSession();
         $user   = session()->get('user') ?? ['nama' => 'Pelanggan', 'username' => 'pelanggan', 'role' => 'PELANGGAN'];
         $orders = array_slice(MockDataService::getOrders(), 0, 5);
@@ -122,4 +230,3 @@ class PesananController extends BaseController
         ]);
     }
 }
-

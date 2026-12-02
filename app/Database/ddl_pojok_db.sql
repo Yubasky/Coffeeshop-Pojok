@@ -2,7 +2,7 @@
 -- SKRIP SQL DDL BASIS DATA (POSTGRESQL)
 -- Sistem Informasi Operasional Pojok UKM Tanjung Gading (Web-App / CI4)
 --
--- Cakupan  : 10 Tabel Inti (3NF) + Indeks Kinerja + 1 Database View
+-- Cakupan  : 11 Tabel Inti (3NF) + Indeks Kinerja + 1 Database View
 -- Catatan  : Murni struktur DDL (tanpa data awal / dummy)
 -- Target   : PostgreSQL 13+
 -- ============================================================================
@@ -111,6 +111,41 @@ COMMENT ON TABLE bahan_baku IS
     'Master bahan baku pembuat menu (misalnya biji kopi, susu, sirup, es, cup). Disarankan memakai satuan kecil seperti gram, ml, atau pcs.';
 COMMENT ON COLUMN bahan_baku.stok_terkini IS
     'Denormalisasi terkontrol untuk mendukung penguncian baris (SELECT FOR UPDATE) saat transaksi atomik dan pembatasan stok >= 0. Setiap perubahannya wajib dicatat bersamaan ke tabel riwayat_stok dalam satu transaksi database.';
+
+
+-- 4. Tabel resep_menu (komposisi dan takaran bahan baku per porsi menu)
+CREATE TABLE resep_menu (
+    resep_menu_id     BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    menu_id           BIGINT         NOT NULL,
+    bahan_baku_id     BIGINT         NOT NULL,
+    jumlah_dibutuhkan NUMERIC(12, 2) NOT NULL,
+    waktu_dibuat      TIMESTAMPTZ    NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    waktu_diperbarui  TIMESTAMPTZ    NOT NULL DEFAULT CURRENT_TIMESTAMP,
+
+    CONSTRAINT fk_resep_menu_menu
+        FOREIGN KEY (menu_id)
+        REFERENCES menu (menu_id)
+        ON UPDATE RESTRICT
+        ON DELETE RESTRICT,
+    CONSTRAINT fk_resep_menu_bahan_baku
+        FOREIGN KEY (bahan_baku_id)
+        REFERENCES bahan_baku (bahan_baku_id)
+        ON UPDATE RESTRICT
+        ON DELETE RESTRICT,
+    CONSTRAINT uq_resep_menu_kombinasi
+        UNIQUE (menu_id, bahan_baku_id),
+    CONSTRAINT chk_resep_menu_jumlah_positif
+        CHECK (jumlah_dibutuhkan > 0)
+);
+
+CREATE INDEX idx_resep_menu_menu_id
+    ON resep_menu (menu_id);
+
+CREATE INDEX idx_resep_menu_bahan_baku_id
+    ON resep_menu (bahan_baku_id);
+
+COMMENT ON TABLE resep_menu IS
+    'Komposisi bahan baku dan takaran per porsi untuk setiap menu (acuan pemotongan stok otomatis saat pembayaran lunas dan pengembalian stok saat pembatalan).';
 
 
 -- ============================================================================

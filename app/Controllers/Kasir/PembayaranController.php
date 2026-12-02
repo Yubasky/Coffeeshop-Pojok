@@ -3,12 +3,40 @@
 namespace App\Controllers\Kasir;
 
 use App\Controllers\BaseController;
+use App\Models\MenuModel;
+use App\Services\DbHelper;
 use App\Services\MockDataService;
+use App\Services\NavStatsService;
+use App\Services\PembayaranService;
+use App\Services\PesananService;
+use Throwable;
 
 class PembayaranController extends BaseController
 {
     public function detail(int $id)
     {
+        if (DbHelper::isReady()) {
+            $order = (new PesananService())->getPesananById($id);
+            if (! $order) {
+                return redirect()->to('/kasir/pos')->with('error', 'Pesanan tidak ditemukan.');
+            }
+
+            $menuRows = (new MenuModel())->filterMenus(true, 'SEMUA', '');
+            $menus    = array_map(static fn(array $m): array => [
+                'id'    => (int) $m['menu_id'],
+                'nama'  => $m['nama'],
+                'harga' => (int) $m['harga'],
+            ], $menuRows);
+
+            return view('kasir/pembayaran', [
+                'title'    => 'Verifikasi Bayar & Struk — Pojok UKM Tanjung Gading',
+                'staffTab' => 'pos',
+                'shift'    => NavStatsService::getActiveShiftSummary(),
+                'order'    => $order,
+                'menus'    => $menus,
+            ]);
+        }
+
         MockDataService::initSession();
         $order = $this->findOrder($id);
 
@@ -21,20 +49,70 @@ class PembayaranController extends BaseController
             'staffTab' => 'pos',
             'shift'    => MockDataService::getShift(),
             'order'    => $order,
+            'menus'    => [],
         ]);
+    }
+
+    public function updateItem(int $id)
+    {
+        $menuId = (int) $this->request->getPost('menu_id');
+        $delta  = (int) $this->request->getPost('delta');
+
+        if (! DbHelper::isReady()) {
+            return redirect()->back()->with('error', 'Ubah item pesanan hanya tersedia dalam mode database aktif.');
+        }
+
+        $user    = session()->get('user');
+        $kasirId = (int) ($user['id'] ?? 0);
+
+        try {
+            (new PesananService())->ubahItemPesananBelumDibayar($id, $kasirId, $menuId, $delta);
+        } catch (Throwable $e) {
+            return redirect()->back()->with('error', $e->getMessage());
+        }
+
+        return redirect()->to('/kasir/pembayaran/' . $id)->with('success', 'Item pesanan berhasil diperbarui.');
     }
 
     public function bayar(int $id)
     {
+        $metode = (string) ($this->request->getPost('metode') ?? 'QRIS');
+
+        if (DbHelper::isReady()) {
+            $shift = NavStatsService::getActiveShiftSummary();
+            if (empty($shift['aktif']) || empty($shift['shift_id'])) {
+                return redirect()->back()->with('error', 'Tidak ada shift AKTIF. Buka shift terlebih dahulu sebelum menerima pembayaran.');
+            }
+
+            $user         = session()->get('user');
+            $kasirId      = (int) ($user['id'] ?? 0);
+            $uangRaw      = $this->request->getPost('uang_diterima');
+            $uangDiterima = $uangRaw !== null && $uangRaw !== '' ? (int) $uangRaw : null;
+
+            try {
+                (new PembayaranService())->konfirmasiPembayaran(
+                    $id,
+                    $kasirId,
+                    (int) $shift['shift_id'],
+                    $metode,
+                    $uangDiterima
+                );
+            } catch (Throwable $e) {
+                return redirect()->back()->with('error', $e->getMessage());
+            }
+
+            return redirect()->to('/kasir/pembayaran/' . $id)
+                ->with('success', 'Pembayaran Lunas! Stok bahan baku otomatis dipotong & pesanan masuk ke Antrean Seduh.');
+        }
+
         MockDataService::initSession();
         $orders = MockDataService::getOrders();
-        $metode = (string) ($this->request->getPost('metode') ?? 'QRIS');
 
         foreach ($orders as &$o) {
             if ($o['id'] === $id) {
                 $o['status_bayar']    = 'Lunas';
                 $o['metode']          = $metode;
-                $o['dikirim_barista'] = true; // Otomatis masuk Antrean Seduh (Double Job)
+                $o['dikirim_barista'] = true;
                 break;
             }
         }
@@ -51,6 +129,19 @@ class PembayaranController extends BaseController
 
     public function struk(int $id)
     {
+        if (DbHelper::isReady()) {
+            $order = (new PesananService())->getPesananById($id);
+            if (! $order) {
+                return redirect()->to('/kasir/pos')->with('error', 'Pesanan tidak ditemukan.');
+            }
+
+            return view('kasir/struk', [
+                'title'    => 'Struk Pembayaran — Pojok UKM Tanjung Gading',
+                'staffTab' => 'pos',
+                'order'    => $order,
+            ]);
+        }
+
         MockDataService::initSession();
         $order = $this->findOrder($id);
 
@@ -67,6 +158,16 @@ class PembayaranController extends BaseController
 
     public function kirimBarista(int $id)
     {
+        if (DbHelper::isReady()) {
+            $order = (new PesananService())->getPesananById($id);
+            if (! $order || $order['status_bayar'] !== 'Lunas') {
+                return redirect()->back()->with('error', 'Pesanan harus Lunas sebelum masuk antrean Barista.');
+            }
+
+            return redirect()->to('/barista/antrean')
+                ->with('success', 'Pesanan ' . $order['kode'] . ' sudah aktif di Antrean Seduh.');
+        }
+
         MockDataService::initSession();
         $orders = MockDataService::getOrders();
 
@@ -89,6 +190,11 @@ class PembayaranController extends BaseController
 
     public function updatePelanggan(int $id)
     {
+        if (DbHelper::isReady()) {
+            return redirect()->to('/kasir/pembayaran/' . $id)
+                ->with('success', 'Status pelanggan mengikuti progres Barista secara otomatis.');
+        }
+
         $status = (string) $this->request->getPost('status_bar');
         $orders = MockDataService::getOrders();
 
@@ -112,6 +218,22 @@ class PembayaranController extends BaseController
             return redirect()->back()->with('error', 'Alasan pembatalan wajib diisi.');
         }
 
+        if (DbHelper::isReady()) {
+            $user    = session()->get('user');
+            $kasirId = (int) ($user['id'] ?? 0);
+            $shift   = NavStatsService::getActiveShiftSummary();
+            $shiftId = ! empty($shift['shift_id']) ? (int) $shift['shift_id'] : null;
+
+            try {
+                (new PembayaranService())->batalkanPesanan($id, $kasirId, $alasan, $shiftId);
+            } catch (Throwable $e) {
+                return redirect()->back()->with('error', $e->getMessage());
+            }
+
+            return redirect()->to('/kasir/pos')
+                ->with('success', 'Pesanan #' . $id . ' dibatalkan, stok dikembalikan (jika lunas), dan dicatat ke Audit Log.');
+        }
+
         $orders = array_values(array_filter(MockDataService::getOrders(), static fn($o) => $o['id'] !== $id));
         session()->set('mock_orders', $orders);
 
@@ -132,4 +254,3 @@ class PembayaranController extends BaseController
         return null;
     }
 }
-

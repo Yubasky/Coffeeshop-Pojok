@@ -1,8 +1,8 @@
 <?php
 $staffTab   = $staffTab ?? 'pos';
-$barCount   = \App\Services\MockDataService::getBarQueueCount();
-$alertCount = count(\App\Services\MockDataService::getAlertBahan());
-$userNama   = session()->get('user')['nama'] ?? 'Rina';
+$barCount   = \App\Services\NavStatsService::getBarQueueCount();
+$alertCount = \App\Services\NavStatsService::getAlertBahanCount();
+$userNama   = session()->get('user')['nama'] ?? 'Staf';
 ?>
 <!DOCTYPE html>
 <html lang="id">

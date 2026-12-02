@@ -26,8 +26,8 @@ class StokService
         $nama   = trim($nama);
         $satuan = trim($satuan);
 
-        if ($nama === '' || $satuan === '' || $stokAwal <= 0) {
-            throw new RuntimeException('Nama bahan, satuan, dan stok awal (> 0) wajib diisi.');
+        if ($nama === '' || $satuan === '' || $stokAwal < 0) {
+            throw new RuntimeException('Nama bahan, satuan, dan stok awal (>= 0) wajib diisi.');
         }
 
         $db           = Database::connect();
@@ -50,15 +50,17 @@ class StokService
             'waktu_diperbarui' => $now,
         ], true);
 
-        $riwayatModel->insert([
-            'bahan_baku_id'    => $bahanId,
-            'pesanan_id'       => null,
-            'pengguna_id'      => $penggunaId,
-            'jenis_perubahan'  => 'STOK_AWAL',
-            'jumlah_perubahan' => $stokAwal,
-            'keterangan'       => 'Stok awal bahan baku ' . $nama,
-            'waktu_dibuat'     => $now,
-        ]);
+        if ($stokAwal > 0) {
+            $riwayatModel->insert([
+                'bahan_baku_id'    => $bahanId,
+                'pesanan_id'       => null,
+                'pengguna_id'      => $penggunaId,
+                'jenis_perubahan'  => 'STOK_AWAL',
+                'jumlah_perubahan' => $stokAwal,
+                'keterangan'       => 'Stok awal bahan baku ' . $nama,
+                'waktu_dibuat'     => $now,
+            ]);
+        }
 
         $logModel->catat(
             $penggunaId,

@@ -1,9 +1,10 @@
 <?= $this->extend('layouts/staff') ?>
 
 <?php
+$userNama = session()->get('user')['nama'] ?? ($shift['kasir'] ?? 'Barista');
 $this->setData([
     'staffTab'      => 'bar',
-    'staffSubtitle' => 'Petugas Shift · ' . ($shift['kasir'] ?? 'Rina') . ' (Kasir & Barista) · 19 Nov 2026',
+    'staffSubtitle' => 'Petugas Shift · ' . $userNama . ' (Kasir & Barista) · ' . date('d M Y · H.i') . ' WIB',
 ]);
 ?>
 
@@ -99,4 +100,8 @@ $this->setData([
         </div>
     </div>
 </div>
+
+<script>
+setTimeout(() => window.location.reload(), 5000);
+</script>
 <?= $this->endSection() ?>

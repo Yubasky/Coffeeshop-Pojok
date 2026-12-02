@@ -31,6 +31,7 @@ $routes->group('kasir', ['filter' => ['auth', 'role:KASIR,BARISTA']], static fun
     $routes->get('pembayaran/(:num)', 'Kasir\PembayaranController::detail/$1');
     $routes->get('pembayaran/(:num)/struk', 'Kasir\PembayaranController::struk/$1');
     $routes->post('pembayaran/(:num)/bayar', 'Kasir\PembayaranController::bayar/$1');
+    $routes->post('pembayaran/(:num)/item', 'Kasir\PembayaranController::updateItem/$1');
     $routes->post('pembayaran/(:num)/kirim-barista', 'Kasir\PembayaranController::kirimBarista/$1');
     $routes->post('pembayaran/(:num)/update-pelanggan', 'Kasir\PembayaranController::updatePelanggan/$1');
     $routes->post('pembayaran/(:num)/batal', 'Kasir\PembayaranController::batal/$1');
@@ -62,8 +63,12 @@ $routes->group('owner', ['filter' => ['auth', 'role:OWNER']], static function ($
     $routes->post('menu/tambah', 'Owner\MenuController::store');
     $routes->post('menu/(:num)/update', 'Owner\MenuController::update/$1');
     $routes->post('menu/(:num)/toggle', 'Owner\MenuController::toggleStatus/$1');
+    $routes->post('menu/(:num)/resep/tambah', 'Owner\MenuController::tambahResep/$1');
+    $routes->post('menu/(:num)/resep/(:num)/update', 'Owner\MenuController::updateResep/$1/$2');
+    $routes->post('menu/(:num)/resep/(:num)/hapus', 'Owner\MenuController::hapusResep/$1/$2');
     $routes->get('pengguna', 'Owner\PenggunaController::index');
     $routes->post('pengguna/tambah', 'Owner\PenggunaController::store');
+    $routes->post('pengguna/(:num)/update', 'Owner\PenggunaController::update/$1');
     $routes->post('pengguna/(:num)/toggle', 'Owner\PenggunaController::toggleStatus/$1');
     $routes->post('pengguna/(:num)/reset-password', 'Owner\PenggunaController::resetPassword/$1');
     $routes->get('audit', 'Owner\AuditController::index');

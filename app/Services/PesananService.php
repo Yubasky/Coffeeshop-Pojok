@@ -1,0 +1,593 @@
+<?php
+
+namespace App\Services;
+
+use App\Models\DetailPesananModel;
+use App\Models\LogAktivitasModel;
+use App\Models\PesananModel;
+use App\Models\RiwayatPesananModel;
+use CodeIgniter\Database\BaseConnection;
+use Config\Database;
+use RuntimeException;
+use Throwable;
+
+/**
+ * Layanan pemesanan mandiri (Pelanggan), POS (Kasir), dan alur antrean Barista berbasis PostgreSQL.
+ */
+class PesananService
+{
+    /**
+     * Menghasilkan nomor pesanan unik format ORD-YYYYMMDD-NNNN berdasarkan tanggal WIB.
+     */
+    public function generateNomorPesanan(BaseConnection $db): string
+    {
+        $prefix = 'ORD-' . date('Ymd') . '-';
+        $row    = $db->query(
+            "SELECT MAX(SUBSTRING(nomor_pesanan FROM 14)::INTEGER) AS max_seq
+             FROM pesanan
+             WHERE nomor_pesanan LIKE ?",
+            [$prefix . '%']
+        )->getRowArray();
+
+        $nextSeq = ((int) ($row['max_seq'] ?? 0)) + 1;
+
+        return $prefix . str_pad((string) $nextSeq, 4, '0', STR_PAD_LEFT);
+    }
+
+    /**
+     * Membuat pesanan mandiri pelanggan (status BELUM_DIBAYAR & MENUNGGU).
+     */
+    public function buatPesananMandiri(
+        int $pelangganId,
+        string $namaPelanggan,
+        array $cartItems,
+        ?string $catatanGlobal = null
+    ): array {
+        return $this->createOrder(
+            'MANDIRI',
+            $pelangganId,
+            $namaPelanggan,
+            $cartItems,
+            $catatanGlobal,
+            bin2hex(random_bytes(16)),
+            'Pesanan mandiri dibuat oleh pelanggan'
+        );
+    }
+
+    /**
+     * Membuat pesanan langsung oleh Kasir (status BELUM_DIBAYAR & MENUNGGU).
+     */
+    public function buatPesananKasir(
+        int $kasirId,
+        string $namaPelanggan,
+        array $items,
+        ?string $catatanGlobal = null
+    ): array {
+        $nama = trim($namaPelanggan) !== '' ? trim($namaPelanggan) : 'Pelanggan langsung';
+
+        return $this->createOrder(
+            'KASIR',
+            $kasirId,
+            $nama,
+            $items,
+            $catatanGlobal,
+            null,
+            'Pesanan langsung dibuat oleh kasir'
+        );
+    }
+
+    /**
+     * Mengubah jumlah item pesanan berstatus BELUM_DIBAYAR & MENUNGGU (FR-07).
+     */
+    public function ubahItemPesananBelumDibayar(int $pesananId, int $kasirId, int $menuId, int $delta): void
+    {
+        if ($delta === 0) {
+            return;
+        }
+
+        $db  = Database::connect();
+        $now = date('Y-m-d H:i:sP');
+
+        $db->transBegin();
+        try {
+            $pesanan = $db->query(
+                'SELECT pesanan_id, nomor_pesanan, status_pembayaran, status_pesanan FROM pesanan WHERE pesanan_id = ? FOR UPDATE',
+                [$pesananId]
+            )->getRowArray();
+
+            if (! $pesanan) {
+                throw new RuntimeException('Pesanan tidak ditemukan.');
+            }
+
+            if ($pesanan['status_pembayaran'] !== 'BELUM_DIBAYAR' || $pesanan['status_pesanan'] !== 'MENUNGGU') {
+                throw new RuntimeException('Hanya pesanan BELUM_DIBAYAR dan MENUNGGU yang itemnya dapat diubah.');
+            }
+
+            $detailModel = new DetailPesananModel($db);
+            $detail      = $detailModel
+                ->where('pesanan_id', $pesananId)
+                ->where('menu_id', $menuId)
+                ->orderBy('detail_pesanan_id', 'ASC')
+                ->first();
+
+            if ($detail) {
+                $qtyBaru = (int) $detail['jumlah'] + $delta;
+                if ($qtyBaru > 99) {
+                    throw new RuntimeException('Jumlah per item maksimal 99.');
+                }
+
+                if ($qtyBaru <= 0) {
+                    $totalBaris = $detailModel->where('pesanan_id', $pesananId)->countAllResults();
+                    if ($totalBaris <= 1) {
+                        throw new RuntimeException('Pesanan harus memiliki minimal 1 item. Gunakan Batalkan Pesanan jika ingin membatalkan.');
+                    }
+                    $detailModel->delete((int) $detail['detail_pesanan_id']);
+                } else {
+                    $detailModel->update((int) $detail['detail_pesanan_id'], [
+                        'jumlah'           => $qtyBaru,
+                        'waktu_diperbarui' => $now,
+                    ]);
+                }
+            } else {
+                if ($delta <= 0) {
+                    throw new RuntimeException('Item belum ada pada pesanan.');
+                }
+                if ($delta > 99) {
+                    throw new RuntimeException('Jumlah per item maksimal 99.');
+                }
+
+                $menu = $db->table('menu')
+                    ->where('menu_id', $menuId)
+                    ->where('aktif', 'TRUE', false)
+                    ->get()
+                    ->getRowArray();
+
+                if (! $menu) {
+                    throw new RuntimeException('Menu tidak ditemukan atau sedang nonaktif.');
+                }
+
+                $detailModel->insert([
+                    'pesanan_id'       => $pesananId,
+                    'menu_id'          => $menuId,
+                    'jumlah'           => $delta,
+                    'harga_satuan'     => (int) $menu['harga'],
+                    'catatan'          => null,
+                    'waktu_dibuat'     => $now,
+                    'waktu_diperbarui' => $now,
+                ]);
+            }
+
+            $db->table('pesanan')
+                ->where('pesanan_id', $pesananId)
+                ->update(['waktu_diperbarui' => $now]);
+
+            (new LogAktivitasModel($db))->catat(
+                $kasirId,
+                'UBAH_ITEM_PESANAN',
+                'pesanan',
+                $pesananId,
+                ['nomor_pesanan' => $pesanan['nomor_pesanan'], 'menu_id' => $menuId, 'delta' => $delta],
+                'Kasir mengubah item pada pesanan ' . $pesanan['nomor_pesanan']
+            );
+
+            $db->transCommit();
+        } catch (Throwable $e) {
+            $db->transRollback();
+            throw $e;
+        }
+    }
+
+    /**
+     * Memajukan status pengerjaan Barista secara searah: MENUNGGU -> DIPROSES -> SELESAI (FR-13).
+     */
+    public function transisiStatusBarista(int $pesananId, int $stafId, string $statusTujuan): void
+    {
+        $statusTujuan = strtoupper(trim($statusTujuan));
+        if (! in_array($statusTujuan, ['DIPROSES', 'SELESAI'], true)) {
+            throw new RuntimeException('Status tujuan Barista tidak valid.');
+        }
+
+        $db  = Database::connect();
+        $now = date('Y-m-d H:i:sP');
+
+        $db->transBegin();
+        $pesanan = $db->query(
+            'SELECT pesanan_id, nomor_pesanan, status_pembayaran, status_pesanan FROM pesanan WHERE pesanan_id = ? FOR UPDATE',
+            [$pesananId]
+        )->getRowArray();
+
+        if (! $pesanan) {
+            $db->transRollback();
+            throw new RuntimeException('Pesanan tidak ditemukan.');
+        }
+
+        $statusLama = (string) $pesanan['status_pesanan'];
+        $valid      = ($pesanan['status_pembayaran'] === 'LUNAS') && (
+            ($statusLama === 'MENUNGGU' && $statusTujuan === 'DIPROSES') ||
+            ($statusLama === 'DIPROSES' && $statusTujuan === 'SELESAI')
+        );
+
+        if (! $valid) {
+            $db->transRollback();
+            try {
+                (new LogAktivitasModel($db))->catat(
+                    $stafId,
+                    'TRANSISI_STATUS_DITOLAK',
+                    'pesanan',
+                    $pesananId,
+                    [
+                        'nomor_pesanan'     => $pesanan['nomor_pesanan'],
+                        'status_pembayaran' => $pesanan['status_pembayaran'],
+                        'status_lama'       => $statusLama,
+                        'status_tujuan'     => $statusTujuan,
+                    ],
+                    'Transisi status pesanan ' . $pesanan['nomor_pesanan'] . ' ditolak (' . $statusLama . ' -> ' . $statusTujuan . ')'
+                );
+            } catch (Throwable $ignored) {
+            }
+
+            throw new RuntimeException('Transisi status tidak diizinkan (' . $statusLama . ' → ' . $statusTujuan . ').');
+        }
+
+        try {
+            $db->table('pesanan')
+                ->where('pesanan_id', $pesananId)
+                ->update([
+                    'status_pesanan'   => $statusTujuan,
+                    'waktu_diperbarui' => $now,
+                ]);
+
+            (new RiwayatPesananModel($db))->insert([
+                'pesanan_id'     => $pesananId,
+                'status_lama'    => $statusLama,
+                'status_baru'    => $statusTujuan,
+                'diubah_oleh_id' => $stafId,
+                'catatan'        => $statusTujuan === 'DIPROSES' ? 'Staf mulai menyeduh pesanan' : 'Pesanan selesai diracik dan siap diambil',
+                'waktu_dibuat'   => $now,
+            ]);
+
+            (new LogAktivitasModel($db))->catat(
+                $stafId,
+                $statusTujuan === 'DIPROSES' ? 'MULAI_SEDUH' : 'SELESAI_SEDUH',
+                'pesanan',
+                $pesananId,
+                ['nomor_pesanan' => $pesanan['nomor_pesanan'], 'status_baru' => $statusTujuan],
+                'Status pesanan ' . $pesanan['nomor_pesanan'] . ' diperbarui ke ' . $statusTujuan
+            );
+
+            $db->transCommit();
+        } catch (Throwable $e) {
+            $db->transRollback();
+            throw $e;
+        }
+    }
+
+    /**
+     * Ambil satu pesanan terformat berdasarkan ID.
+     */
+    public function getPesananById(int $pesananId): ?array
+    {
+        $row = (new PesananModel())->find($pesananId);
+        if (! is_array($row)) {
+            return null;
+        }
+
+        $formatted = $this->formatPesananList([$row]);
+
+        return $formatted[0] ?? null;
+    }
+
+    /**
+     * Ambil satu pesanan terformat berdasarkan nomor_pesanan.
+     */
+    public function getPesananByNomor(string $nomorPesanan): ?array
+    {
+        $row = (new PesananModel())->where('nomor_pesanan', trim($nomorPesanan))->first();
+        if (! is_array($row)) {
+            return null;
+        }
+
+        $formatted = $this->formatPesananList([$row]);
+
+        return $formatted[0] ?? null;
+    }
+
+    /**
+     * Ambil daftar pesanan untuk layar POS Kasir beserta hitungan kanal Online/Offline.
+     */
+    public function getDaftarPesananKasir(string $kanal = 'Semua', string $status = 'Semua', string $search = ''): array
+    {
+        $db   = Database::connect();
+        $rows = $db->table('pesanan')
+            ->orderBy("CASE WHEN status_pembayaran = 'BELUM_DIBAYAR' AND status_pesanan <> 'DIBATALKAN' THEN 0 ELSE 1 END", 'ASC', false)
+            ->orderBy('waktu_dibuat', 'DESC')
+            ->orderBy('pesanan_id', 'DESC')
+            ->limit(50)
+            ->get()
+            ->getResultArray();
+
+        $allOrders    = $this->formatPesananList($rows);
+        $onlineCount  = count(array_filter($allOrders, static fn(array $o): bool => $o['kanal'] === 'Online'));
+        $offlineCount = count(array_filter($allOrders, static fn(array $o): bool => $o['kanal'] === 'Offline'));
+
+        $search = trim($search);
+        $orders = array_values(array_filter($allOrders, static function (array $o) use ($kanal, $status, $search): bool {
+            if ($kanal !== 'Semua' && $o['kanal'] !== $kanal) {
+                return false;
+            }
+            if ($status !== 'Semua' && $o['status_bayar'] !== $status) {
+                return false;
+            }
+            if ($search !== '') {
+                $haystack = $o['nomor_pendek'] . ' ' . $o['kode'] . ' ' . $o['pelanggan'];
+                if (stripos($haystack, $search) === false) {
+                    return false;
+                }
+            }
+            return true;
+        }));
+
+        return [
+            'orders'       => $orders,
+            'totalOrders'  => count($allOrders),
+            'onlineCount'  => $onlineCount,
+            'offlineCount' => $offlineCount,
+        ];
+    }
+
+    /**
+     * Ambil antrean pesanan LUNAS (MENUNGGU & DIPROSES) untuk Bar Display urut waktu_bayar terlama.
+     */
+    public function getAntreanBarista(): array
+    {
+        $db   = Database::connect();
+        $rows = $db->table('pesanan p')
+            ->select('p.*')
+            ->join('pembayaran pb', 'pb.pesanan_id = p.pesanan_id', 'inner')
+            ->where('p.status_pembayaran', 'LUNAS')
+            ->whereIn('p.status_pesanan', ['MENUNGGU', 'DIPROSES'])
+            ->orderBy('pb.waktu_bayar', 'ASC')
+            ->orderBy('p.pesanan_id', 'ASC')
+            ->get()
+            ->getResultArray();
+
+        $formatted = $this->formatPesananList($rows);
+
+        return [
+            'menunggu' => array_values(array_filter($formatted, static fn(array $o): bool => $o['status_bar'] === 'Menunggu')),
+            'diproses' => array_values(array_filter($formatted, static fn(array $o): bool => $o['status_bar'] === 'Diproses')),
+        ];
+    }
+
+    /**
+     * Ambil riwayat pesanan milik satu pelanggan (FR-11, BR-09).
+     */
+    public function getPesananPelanggan(int $pelangganId, int $limit = 20): array
+    {
+        $rows = (new PesananModel())
+            ->where('dibuat_oleh_id', $pelangganId)
+            ->orderBy('waktu_dibuat', 'DESC')
+            ->orderBy('pesanan_id', 'DESC')
+            ->findAll($limit);
+
+        return $this->formatPesananList($rows);
+    }
+
+    /**
+     * Melengkapi daftar baris pesanan dengan detail_pesanan dan pembayaran agar seragam untuk seluruh view.
+     */
+    public function formatPesananList(array $pesananRows): array
+    {
+        if (empty($pesananRows)) {
+            return [];
+        }
+
+        $db         = Database::connect();
+        $pesananIds = array_map(static fn(array $r): int => (int) $r['pesanan_id'], $pesananRows);
+
+        $detailRows = $db->table('detail_pesanan dp')
+            ->select('dp.pesanan_id, dp.menu_id, dp.jumlah, dp.harga_satuan, dp.catatan, m.nama AS nama_menu')
+            ->join('menu m', 'm.menu_id = dp.menu_id', 'left')
+            ->whereIn('dp.pesanan_id', $pesananIds)
+            ->orderBy('dp.detail_pesanan_id', 'ASC')
+            ->get()
+            ->getResultArray();
+
+        $itemsByOrder = [];
+        foreach ($detailRows as $d) {
+            $pid = (int) $d['pesanan_id'];
+            $itemsByOrder[$pid][] = [
+                'menu_id' => (int) $d['menu_id'],
+                'nama'    => (string) ($d['nama_menu'] ?? 'Menu #' . $d['menu_id']),
+                'qty'     => (int) $d['jumlah'],
+                'harga'   => (int) $d['harga_satuan'],
+                'catatan' => $d['catatan'] ?? '',
+            ];
+        }
+
+        $payRows = $db->table('pembayaran pb')
+            ->select('pb.*, u.nama AS nama_kasir')
+            ->join('pengguna u', 'u.pengguna_id = pb.kasir_id', 'left')
+            ->whereIn('pb.pesanan_id', $pesananIds)
+            ->get()
+            ->getResultArray();
+
+        $payByOrder = [];
+        foreach ($payRows as $p) {
+            $payByOrder[(int) $p['pesanan_id']] = $p;
+        }
+
+        $result = [];
+        foreach ($pesananRows as $row) {
+            $pid   = (int) $row['pesanan_id'];
+            $items = $itemsByOrder[$pid] ?? [];
+            $pay   = $payByOrder[$pid] ?? null;
+
+            $total = 0;
+            $notes = [];
+            foreach ($items as $it) {
+                $total += $it['qty'] * $it['harga'];
+                $note   = trim((string) $it['catatan']);
+                if ($note !== '' && ! in_array($note, $notes, true)) {
+                    $notes[] = $note;
+                }
+            }
+            if ($pay && isset($pay['jumlah_dibayar'])) {
+                $total = (int) $pay['jumlah_dibayar'];
+            }
+
+            $kode         = (string) $row['nomor_pesanan'];
+            $suffix       = substr($kode, -4);
+            $statusBayar  = $row['status_pembayaran'] === 'LUNAS' ? 'Lunas' : 'Belum Dibayar';
+            $statusBarMap = [
+                'MENUNGGU'   => 'Menunggu',
+                'DIPROSES'   => 'Diproses',
+                'SELESAI'    => 'Selesai',
+                'DIBATALKAN' => 'Dibatalkan',
+            ];
+            $statusBar = $statusBarMap[$row['status_pesanan']] ?? 'Menunggu';
+
+            $waktuRef = $pay['waktu_bayar'] ?? $row['waktu_dibuat'];
+            $tsMulai  = strtotime((string) ($row['waktu_diperbarui'] ?? $row['waktu_dibuat']));
+            $elapsed  = max(0, time() - $tsMulai);
+            $durasi   = sprintf('%02d:%02d', intdiv($elapsed, 60), $elapsed % 60);
+
+            $uangDiterima = isset($pay['uang_diterima']) && $pay['uang_diterima'] !== null
+                ? (int) $pay['uang_diterima']
+                : null;
+            $kembalian = $uangDiterima !== null ? max(0, $uangDiterima - $total) : 0;
+
+            $result[] = [
+                'id'                => $pid,
+                'kode'              => $kode,
+                'nomor_pendek'      => '#' . $suffix,
+                'pelanggan'         => (string) ($row['nama_pelanggan'] ?: 'Pelanggan'),
+                'kanal'             => $row['dipesan_oleh'] === 'MANDIRI' ? 'Online' : 'Offline',
+                'dipesan_oleh'      => (string) $row['dipesan_oleh'],
+                'layanan'           => $row['dipesan_oleh'] === 'MANDIRI' ? 'Mandiri (Online)' : 'Kasir (Langsung)',
+                'status_bayar'      => $statusBayar,
+                'status_pembayaran' => (string) $row['status_pembayaran'],
+                'metode'            => $pay ? ($pay['metode'] === 'TUNAI' ? 'Tunai' : 'QRIS') : 'QRIS',
+                'status_bar'        => $statusBar,
+                'status_pesanan'    => (string) $row['status_pesanan'],
+                'dikirim_barista'   => $row['status_pembayaran'] === 'LUNAS' && $row['status_pesanan'] !== 'DIBATALKAN',
+                'waktu'             => date('d M · H.i', strtotime((string) $row['waktu_dibuat'])) . ' WIB',
+                'waktu_bayar'       => $pay ? date('d M Y · H.i', strtotime((string) $waktuRef)) . ' WIB' : null,
+                'durasi'            => $durasi,
+                'total'             => $total,
+                'uang_diterima'     => $uangDiterima,
+                'kembalian'         => $kembalian,
+                'nama_kasir'        => $pay['nama_kasir'] ?? null,
+                'catatan'           => implode('; ', $notes),
+                'alasan_pembatalan' => $row['alasan_pembatalan'] ?? null,
+                'dibuat_oleh_id'    => isset($row['dibuat_oleh_id']) ? (int) $row['dibuat_oleh_id'] : null,
+                'shift_id'          => isset($row['shift_id']) ? (int) $row['shift_id'] : null,
+                'items'             => $items,
+            ];
+        }
+
+        return $result;
+    }
+
+    private function createOrder(
+        string $sumber,
+        int $penggunaId,
+        string $namaPelanggan,
+        array $rawItems,
+        ?string $catatanGlobal,
+        ?string $tokenSesi,
+        string $catatanRiwayat
+    ): array {
+        if (empty($rawItems)) {
+            throw new RuntimeException('Keranjang / daftar item pesanan masih kosong.');
+        }
+
+        $db  = Database::connect();
+        $now = date('Y-m-d H:i:sP');
+
+        $normalizedItems = [];
+        foreach ($rawItems as $item) {
+            $menuId = (int) ($item['menu_id'] ?? $item['id'] ?? 0);
+            $qty    = (int) ($item['qty'] ?? $item['jumlah'] ?? 0);
+            if ($menuId <= 0 || $qty < 1 || $qty > 99) {
+                throw new RuntimeException('Jumlah tiap item pesanan harus antara 1 sampai 99.');
+            }
+            $note = trim((string) ($item['catatan'] ?? $catatanGlobal ?? ''));
+            $normalizedItems[] = [
+                'menu_id' => $menuId,
+                'qty'     => $qty,
+                'catatan' => $note !== '' ? mb_substr($note, 0, 100) : null,
+            ];
+        }
+
+        $menuIds  = array_values(array_unique(array_column($normalizedItems, 'menu_id')));
+        $menuRows = $db->table('menu')
+            ->whereIn('menu_id', $menuIds)
+            ->get()
+            ->getResultArray();
+
+        $menuById = [];
+        foreach ($menuRows as $m) {
+            $menuById[(int) $m['menu_id']] = $m;
+        }
+
+        foreach ($normalizedItems as $ni) {
+            $m = $menuById[$ni['menu_id']] ?? null;
+            if (! $m || ! DbHelper::toBool($m['aktif'])) {
+                throw new RuntimeException('Salah satu menu yang dipilih tidak ditemukan atau sedang nonaktif.');
+            }
+        }
+
+        $db->transBegin();
+        try {
+            $nomorPesanan = $this->generateNomorPesanan($db);
+            $pesananId    = (int) (new PesananModel($db))->insert([
+                'nomor_pesanan'        => $nomorPesanan,
+                'dipesan_oleh'         => $sumber,
+                'token_sesi_pelanggan' => $tokenSesi,
+                'nama_pelanggan'       => mb_substr(trim($namaPelanggan), 0, 100),
+                'status_pembayaran'    => 'BELUM_DIBAYAR',
+                'status_pesanan'       => 'MENUNGGU',
+                'shift_id'             => null,
+                'dibuat_oleh_id'       => $penggunaId,
+                'dibatalkan_oleh_id'   => null,
+                'waktu_batal'          => null,
+                'alasan_pembatalan'    => null,
+                'waktu_dibuat'         => $now,
+                'waktu_diperbarui'     => $now,
+            ], true);
+
+            $detailModel = new DetailPesananModel($db);
+            foreach ($normalizedItems as $ni) {
+                $detailModel->insert([
+                    'pesanan_id'       => $pesananId,
+                    'menu_id'          => $ni['menu_id'],
+                    'jumlah'           => $ni['qty'],
+                    'harga_satuan'     => (int) $menuById[$ni['menu_id']]['harga'],
+                    'catatan'          => $ni['catatan'],
+                    'waktu_dibuat'     => $now,
+                    'waktu_diperbarui' => $now,
+                ]);
+            }
+
+            (new RiwayatPesananModel($db))->insert([
+                'pesanan_id'     => $pesananId,
+                'status_lama'    => null,
+                'status_baru'    => 'MENUNGGU',
+                'diubah_oleh_id' => $penggunaId,
+                'catatan'        => $catatanRiwayat,
+                'waktu_dibuat'   => $now,
+            ]);
+
+            $db->transCommit();
+
+            return [
+                'pesanan_id'    => $pesananId,
+                'nomor_pesanan' => $nomorPesanan,
+            ];
+        } catch (Throwable $e) {
+            $db->transRollback();
+            throw $e;
+        }
+    }
+}

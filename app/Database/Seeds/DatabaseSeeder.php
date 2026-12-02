@@ -11,6 +11,7 @@ class DatabaseSeeder extends Seeder
         $this->call('PenggunaSeeder');
         $this->call('MenuSeeder');
         $this->call('BahanBakuSeeder');
+        $this->call('ResepMenuSeeder');
         $this->call('ShiftSeeder');
         $this->call('PesananSeeder');
         $this->call('DetailPesananSeeder');

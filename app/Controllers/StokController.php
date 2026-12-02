@@ -3,10 +3,15 @@
 namespace App\Controllers;
 
 use App\Models\BahanBakuModel;
+use App\Models\LogAktivitasModel;
+use App\Models\MenuModel;
+use App\Models\ResepMenuModel;
 use App\Models\RiwayatStokModel;
 use App\Services\DbHelper;
 use App\Services\MockDataService;
+use App\Services\NavStatsService;
 use App\Services\StokService;
+use App\Services\UiHelper;
 use Throwable;
 
 class StokController extends BaseController
@@ -27,6 +32,7 @@ class StokController extends BaseController
                 'activeNav' => 'stok',
                 'staffTab'  => 'stok',
                 'isOwner'   => $isOwner,
+                'shift'     => NavStatsService::getActiveShiftSummary(),
                 'bahan'     => $bahan,
                 'mutasi'    => $mutasi,
                 'search'    => $search,
@@ -49,6 +55,7 @@ class StokController extends BaseController
             'activeNav' => 'stok',
             'staffTab'  => 'stok',
             'isOwner'   => $isOwner,
+            'shift'     => MockDataService::getShift(),
             'bahan'     => array_values($bahan),
             'mutasi'    => MockDataService::getMutasi(),
             'search'    => $search,
@@ -81,14 +88,14 @@ class StokController extends BaseController
     public function laporMenipis(int $id)
     {
         $user   = session()->get('user');
-        $pelaku = ($user['nama'] ?? 'Rina') . ' (Petugas Shift)';
+        $pelaku = ($user['nama'] ?? 'Staf') . ' (Petugas Shift)';
 
         if (DbHelper::isReady()) {
             $b = (new BahanBakuModel())->find($id);
             if (! $b) {
                 return redirect()->back()->with('error', 'Bahan baku tidak ditemukan.');
             }
-            (new \App\Models\LogAktivitasModel())->catat(
+            (new LogAktivitasModel())->catat(
                 isset($user['id']) ? (int) $user['id'] : null,
                 'LAPOR_STOK_MENIPIS',
                 'bahan_baku',
@@ -133,26 +140,43 @@ class StokController extends BaseController
     public function nonaktifkanMenuTerkait(int $id)
     {
         $user   = session()->get('user');
-        $pelaku = ($user['nama'] ?? 'Rina') . ' (Petugas Shift)';
+        $pelaku = ($user['nama'] ?? 'Staf') . ' (Petugas Shift)';
 
         if (DbHelper::isReady()) {
             $b = (new BahanBakuModel())->find($id);
             if (! $b) {
                 return redirect()->back()->with('error', 'Bahan baku tidak ditemukan.');
             }
-            $menuModel = new \App\Models\MenuModel();
-            $menus     = $menuModel->where('aktif', true)->findAll();
-            $kw        = self::keywordForBahan($b['nama']);
-            $offCount  = 0;
-            $now       = date('Y-m-d H:i:sP');
-            foreach ($menus as $m) {
-                $hay = strtolower($m['nama'] . ' ' . UiHelper::bahanUtamaForMenu($m['nama'], $m['kategori']));
-                if (str_contains($hay, $kw)) {
-                    $menuModel->update((int) $m['menu_id'], ['aktif' => 'false', 'waktu_diperbarui' => $now]);
-                    $offCount++;
+
+            $menuModel   = new MenuModel();
+            $resepMenus  = (new ResepMenuModel())->getMenusByBahan($id);
+            $offCount    = 0;
+            $now         = date('Y-m-d H:i:sP');
+
+            if (! empty($resepMenus)) {
+                foreach ($resepMenus as $rm) {
+                    if (DbHelper::toBool($rm['aktif'])) {
+                        $menuModel->update((int) $rm['menu_id'], [
+                            'aktif'            => 'false',
+                            'waktu_diperbarui' => $now,
+                        ]);
+                        $offCount++;
+                    }
+                }
+            } else {
+                // Fallback pencocokan nama jika bahan belum ada di resep_menu
+                $menus = $menuModel->where('aktif', 'TRUE', false)->findAll();
+                $kw    = self::keywordForBahan($b['nama']);
+                foreach ($menus as $m) {
+                    $hay = strtolower($m['nama'] . ' ' . UiHelper::bahanUtamaForMenu($m['nama'], $m['kategori']));
+                    if (str_contains($hay, $kw)) {
+                        $menuModel->update((int) $m['menu_id'], ['aktif' => 'false', 'waktu_diperbarui' => $now]);
+                        $offCount++;
+                    }
                 }
             }
-            (new \App\Models\LogAktivitasModel())->catat(
+
+            (new LogAktivitasModel())->catat(
                 isset($user['id']) ? (int) $user['id'] : null,
                 'NONAKTIF_MENU_DARURAT',
                 'bahan_baku',
@@ -160,13 +184,14 @@ class StokController extends BaseController
                 ['nama' => $b['nama'], 'menu_dinonaktifkan' => $offCount],
                 $offCount . ' menu terkait "' . $b['nama'] . '" dinonaktifkan saat darurat stok'
             );
+
             return redirect()->to('/stok?mode=darurat')
                 ->with('success', $offCount . ' menu terkait "' . $b['nama'] . '" dinonaktifkan di Katalog Pelanggan.');
         }
 
         MockDataService::initSession();
-        $bahan     = MockDataService::getBahan();
-        $target    = null;
+        $bahan  = MockDataService::getBahan();
+        $target = null;
         foreach ($bahan as &$b) {
             if ($b['id'] === $id) {
                 $b['status'] = 'Kritis';
@@ -181,8 +206,8 @@ class StokController extends BaseController
             return redirect()->back()->with('error', 'Bahan baku tidak ditemukan.');
         }
 
-        $keyword = strtolower((string) ($target['keyword'] ?? $target['nama']));
-        $menus   = MockDataService::getMenus();
+        $keyword  = strtolower((string) ($target['keyword'] ?? $target['nama']));
+        $menus    = MockDataService::getMenus();
         $offCount = 0;
 
         foreach ($menus as &$m) {
@@ -205,11 +230,11 @@ class StokController extends BaseController
     {
         $tahap  = (string) ($this->request->getPost('tahap') ?? 'awal');
         $user   = session()->get('user');
-        $pelaku = ($user['nama'] ?? 'Rina') . ' (Petugas Shift)';
+        $pelaku = ($user['nama'] ?? 'Staf') . ' (Petugas Shift)';
         $label  = $tahap === 'tutup' ? 'OPNAME_TUTUP' : 'OPNAME_AWAL';
 
         if (DbHelper::isReady()) {
-            (new \App\Models\LogAktivitasModel())->catat(
+            (new LogAktivitasModel())->catat(
                 isset($user['id']) ? (int) $user['id'] : null,
                 $label . '_SHIFT',
                 'shift',
@@ -240,11 +265,11 @@ class StokController extends BaseController
     {
         $nama    = trim((string) $this->request->getPost('nama'));
         $stok    = (float) $this->request->getPost('stok');
-        $minimum = (float) $this->request->getPost('minimum');
+        $minimum = (float) ($this->request->getPost('minimum') ?? 0);
         $satuan  = trim((string) ($this->request->getPost('satuan') ?? 'pcs'));
 
-        if ($nama === '' || $stok <= 0) {
-            return redirect()->back()->with('error', 'Nama bahan dan jumlah stok awal (> 0) wajib diisi.');
+        if ($nama === '' || $satuan === '' || $stok < 0) {
+            return redirect()->back()->with('error', 'Nama bahan, satuan, dan stok awal (>= 0) wajib diisi.');
         }
 
         if (DbHelper::isReady()) {
@@ -260,7 +285,7 @@ class StokController extends BaseController
                 return redirect()->back()->with('error', $e->getMessage());
             }
 
-            return redirect()->to('/stok')->with('success', 'Bahan baku "' . $nama . '" ditambahkan beserta pencatatan STOK_AWAL.');
+            return redirect()->to('/stok')->with('success', 'Bahan baku "' . $nama . '" berhasil ditambahkan.');
         }
 
         MockDataService::initSession();
@@ -283,7 +308,7 @@ class StokController extends BaseController
             'waktu'      => date('d M · H.i') . ' WIB',
             'keterangan' => $nama . ' +' . $stok . ' ' . $satuan,
             'sumber'     => 'STOK_AWAL',
-            'pelaku'     => $user['nama'] ?? 'Maya',
+            'pelaku'     => $user['nama'] ?? 'Owner',
         ]);
         session()->set('mock_mutasi', $mutasi);
 
@@ -294,7 +319,9 @@ class StokController extends BaseController
 
     public function koreksi(int $id)
     {
-        $delta = (float) $this->request->getPost('delta');
+        $delta      = (float) $this->request->getPost('delta');
+        $jenis      = strtoupper(trim((string) ($this->request->getPost('jenis_perubahan') ?? 'PENYESUAIAN')));
+        $keterangan = trim((string) $this->request->getPost('keterangan'));
 
         if (DbHelper::isReady()) {
             $user = session()->get('user');
@@ -302,13 +329,15 @@ class StokController extends BaseController
                 $hasil = (new StokService())->sesuaikanStok(
                     $id,
                     $delta,
-                    (int) ($user['id'] ?? 1)
+                    (int) ($user['id'] ?? 1),
+                    $jenis,
+                    $keterangan !== '' ? $keterangan : null
                 );
             } catch (Throwable $e) {
                 return redirect()->back()->with('error', $e->getMessage());
             }
 
-            return redirect()->to('/stok')->with('success', 'Stok "' . $hasil['nama'] . '" berhasil dikoreksi.');
+            return redirect()->to('/stok')->with('success', 'Mutasi stok "' . $hasil['nama'] . '" berhasil dicatat.');
         }
 
         MockDataService::initSession();
@@ -335,8 +364,8 @@ class StokController extends BaseController
         array_unshift($mutasi, [
             'waktu'      => date('d M · H.i') . ' WIB',
             'keterangan' => $namaBahan . ' ' . $sign . $delta . ' ' . $satuan,
-            'sumber'     => 'Koreksi / Pembelian',
-            'pelaku'     => $user['nama'] ?? 'Maya',
+            'sumber'     => $jenis . ($keterangan !== '' ? ' · ' . $keterangan : ''),
+            'pelaku'     => $user['nama'] ?? 'Owner',
         ]);
         session()->set('mock_mutasi', $mutasi);
 
@@ -349,22 +378,25 @@ class StokController extends BaseController
         if ($search !== '') {
             $bahanModel->where('nama ILIKE', '%' . $search . '%');
         }
-        $bahanRows = $bahanModel->orderBy('bahan_baku_id', 'ASC')->findAll();
+        $bahanRows    = $bahanModel->orderBy('bahan_baku_id', 'ASC')->findAll();
+        $menuNamesMap = (new ResepMenuModel())->getMenuNamesGroupedByBahan();
 
-        $bahan = array_map(static function (array $b): array {
+        $bahan = array_map(static function (array $b) use ($menuNamesMap): array {
+            $bid     = (int) $b['bahan_baku_id'];
             $stok    = (float) $b['stok_terkini'];
-            $minimum = $b['satuan'] === 'pcs' ? 100.0 : ($b['satuan'] === 'ml' ? 3000.0 : 1000.0);
+            $minimum = NavStatsService::ambangMinimum((string) $b['satuan']);
             $status  = $stok <= ($minimum * 0.4) ? 'Kritis' : ($stok < $minimum ? 'Menipis' : 'Aman');
             $kw      = self::keywordForBahan($b['nama']);
+            $menus   = $menuNamesMap[$bid] ?? [];
 
             return [
-                'id'           => (int) $b['bahan_baku_id'],
+                'id'           => $bid,
                 'nama'         => $b['nama'],
                 'stok'         => $stok,
                 'minimum'      => $minimum,
                 'satuan'       => $b['satuan'],
                 'status'       => $status,
-                'menu_terkait' => self::menuTerkaitForBahan($kw),
+                'menu_terkait' => ! empty($menus) ? implode(', ', $menus) : '-',
                 'keyword'      => $kw,
             ];
         }, $bahanRows);
@@ -396,20 +428,5 @@ class StokController extends BaseController
         if (str_contains($l, 'cup')) return 'cup';
         if (str_contains($l, 'teh')) return 'teh';
         return $l;
-    }
-
-    public static function menuTerkaitForBahan(string $kw): string
-    {
-        return match ($kw) {
-            'susu'        => 'Kopi Susu, Cappuccino, Matcha',
-            'arabika'     => 'Americano, V60 Manual Brew',
-            'house blend' => 'Kopi Susu Gading, Aren, Latte',
-            'aren'        => 'Kopi Susu Aren, Klepon Latte',
-            'matcha'      => 'Matcha Latte',
-            'chocolate'   => 'Cokelat Susu, Mochaccino',
-            'cup'         => 'Semua Menu Take Away',
-            'teh'         => 'Thai Tea, Lemon Tea, Lychee Tea',
-            default       => 'Menu terkait',
-        };
     }
 }

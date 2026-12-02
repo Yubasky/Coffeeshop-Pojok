@@ -25,6 +25,7 @@ class PenggunaController extends BaseController
                     'nama'     => $s['nama'],
                     'username' => $s['username'],
                     'role'     => ucfirst(strtolower($s['peran'])),
+                    'peran'    => $s['peran'],
                     'shift'    => $s['peran'],
                     'aktif'    => true,
                 ];
@@ -38,8 +39,9 @@ class PenggunaController extends BaseController
                     'tanggal'      => date('d M Y', strtotime((string) $rs['tanggal'])),
                     'staf'         => ($rs['nama_kasir_pembuka'] ?? '-') . ' / ' . ucfirst(strtolower((string) $rs['jenis_shift'])),
                     'masuk_keluar' => $jamBuka . '–' . $jamTutup,
-                    'jam_toko'     => '✓ Tercek',
-                    'opname_tutup' => ($rs['status'] ?? '') === 'AKTIF' ? 'Menunggu tutup' : 'Rp ' . number_format((int) ($rs['total_penjualan'] ?? 0), 0, ',', '.'),
+                    'jam_toko'     => ($rs['status'] ?? '') === 'AKTIF' ? '● Aktif' : '✓ Tertutup',
+                    'opname_tutup' => 'Rp ' . number_format((int) ($rs['total_penjualan'] ?? 0), 0, ',', '.')
+                        . ' (' . (int) ($rs['jumlah_transaksi_lunas'] ?? 0) . ' trx)',
                 ];
             }, $shiftRows);
 
@@ -150,26 +152,57 @@ class PenggunaController extends BaseController
         return redirect()->to('/owner/pengguna')->with('success', 'Akun staf "' . $nama . '" berhasil dibuat.');
     }
 
+    public function update(int $id)
+    {
+        if (! DbHelper::isReady()) {
+            return redirect()->back()->with('error', 'Edit akun staf membutuhkan koneksi PostgreSQL aktif.');
+        }
+
+        $nama     = trim((string) $this->request->getPost('nama'));
+        $username = strtolower(trim((string) $this->request->getPost('username')));
+        $role     = strtoupper((string) ($this->request->getPost('role') ?? 'KASIR'));
+        $peran    = in_array($role, ['KASIR', 'BARISTA', 'OWNER'], true) ? $role : 'KASIR';
+
+        if ($nama === '' || $username === '') {
+            return redirect()->back()->with('error', 'Nama dan username tidak boleh kosong.');
+        }
+
+        $penggunaModel = new PenggunaModel();
+        $staf          = $penggunaModel->find($id);
+        if (! $staf) {
+            return redirect()->back()->with('error', 'Akun staf tidak ditemukan.');
+        }
+
+        $duplikat = $penggunaModel->findByUsernameInsensitive($username);
+        if ($duplikat !== null && (int) $duplikat['pengguna_id'] !== $id) {
+            return redirect()->back()->with('error', 'Username "' . $username . '" sudah digunakan akun lain.');
+        }
+
+        $penggunaModel->update($id, [
+            'nama'             => $nama,
+            'username'         => $username,
+            'peran'            => $peran,
+            'waktu_diperbarui' => date('Y-m-d H:i:sP'),
+        ]);
+
+        $user = session()->get('user');
+        (new LogAktivitasModel())->catat(
+            isset($user['id']) ? (int) $user['id'] : null,
+            'UBAH_AKUN_STAF',
+            'pengguna',
+            $id,
+            ['nama' => $nama, 'username' => $username, 'peran' => $peran],
+            'Mengubah data akun staf ' . $username . ' (' . $peran . ')'
+        );
+
+        return redirect()->to('/owner/pengguna')->with('success', 'Data akun "' . $nama . '" berhasil diperbarui.');
+    }
+
     public function toggleStatus(int $id)
     {
         if (DbHelper::isReady()) {
-            $pengguna = (new PenggunaModel())->find($id);
-            if (! $pengguna) {
-                return redirect()->back()->with('error', 'Akun staf tidak ditemukan.');
-            }
-
-            $user = session()->get('user');
-            (new LogAktivitasModel())->catat(
-                isset($user['id']) ? (int) $user['id'] : null,
-                'CEK_STATUS_STAF',
-                'pengguna',
-                $id,
-                ['username' => $pengguna['username']],
-                'Aksi ubah status dicatat untuk ' . $pengguna['username'] . ' (tabel pengguna pada skema 3NF belum memiliki kolom aktif)'
-            );
-
             return redirect()->to('/owner/pengguna')
-                ->with('success', 'Permintaan status akun ' . $pengguna['username'] . ' tercatat di Audit Log.');
+                ->with('success', 'Gunakan tombol Ubah untuk memperbarui nama, username, atau peran akun.');
         }
 
         MockDataService::initSession();

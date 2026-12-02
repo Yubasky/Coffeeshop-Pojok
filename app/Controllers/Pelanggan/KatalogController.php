@@ -22,7 +22,7 @@ class KatalogController extends BaseController
                     'nama'     => $m['nama'],
                     'kategori' => $m['kategori'],
                     'harga'    => (int) $m['harga'],
-                    'aktif'    => filter_var($m['aktif'], FILTER_VALIDATE_BOOLEAN),
+                    'aktif'    => DbHelper::toBool($m['aktif']),
                 ];
             }, $rows);
         } else {
@@ -69,7 +69,7 @@ class KatalogController extends BaseController
 
         if (DbHelper::isReady()) {
             $row = (new MenuModel())->find($menuId);
-            if ($row && filter_var($row['aktif'], FILTER_VALIDATE_BOOLEAN)) {
+            if ($row && DbHelper::toBool($row['aktif'])) {
                 $foundMenu = [
                     'id'    => (int) $row['menu_id'],
                     'nama'  => $row['nama'],

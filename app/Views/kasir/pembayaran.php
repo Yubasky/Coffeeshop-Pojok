@@ -1,14 +1,24 @@
 <?= $this->extend('layouts/staff') ?>
 
 <?php
+$userNama = session()->get('user')['nama'] ?? ($shift['kasir'] ?? 'Petugas');
 $this->setData([
     'staffTab'      => 'pos',
-    'staffSubtitle' => 'Petugas Shift · ' . ($shift['kasir'] ?? 'Rina') . ' (Kasir & Barista) · 19 Nov 2026',
+    'staffSubtitle' => 'Petugas Shift · ' . $userNama . ' (Kasir & Barista) · ' . date('d M Y · H.i') . ' WIB',
 ]);
+$isBatal        = ($order['status_bar'] ?? '') === 'Dibatalkan';
+$isLunas        = ($order['status_bayar'] ?? '') === 'Lunas';
+$canEditItem    = ! $isLunas && ! $isBatal && ($order['status_bar'] ?? '') === 'Menunggu';
+$canCancel      = ($order['status_bar'] ?? '') === 'Menunggu';
+$defaultMetode  = strtoupper((string) ($order['metode'] ?? 'QRIS')) === 'TUNAI' ? 'TUNAI' : 'QRIS';
 ?>
 
 <?= $this->section('topbarActions') ?>
-<span class="badge badge-green">● Shift Pagi</span>
+<?php if (! empty($shift['aktif'])): ?>
+    <span class="badge badge-green">● Shift <?= esc(ucfirst(strtolower($shift['jenis'] ?? 'Pagi'))) ?></span>
+<?php else: ?>
+    <span class="badge badge-red">Shift Tutup</span>
+<?php endif; ?>
 <a href="<?= site_url('kasir/pos') ?>" class="btn btn-sm">← Antrean</a>
 <?= $this->endSection() ?>
 
@@ -17,9 +27,13 @@ $this->setData([
     <h1 style="font-size:24px; font-weight:800; margin:0;">Verifikasi bayar &amp; struk</h1>
     <div style="display:flex; gap:8px; align-items:center;">
         <span class="badge badge-gray"><?= esc($order['kode']) ?></span>
-        <span class="badge <?= $order['status_bayar'] === 'Lunas' ? 'badge-green' : 'badge-amber' ?>">
-            <?= esc($order['status_bayar']) ?>
-        </span>
+        <?php if ($isBatal): ?>
+            <span class="badge badge-red">Dibatalkan</span>
+        <?php else: ?>
+            <span class="badge <?= $isLunas ? 'badge-green' : 'badge-amber' ?>">
+                <?= esc($order['status_bayar']) ?>
+            </span>
+        <?php endif; ?>
     </div>
 </div>
 
@@ -31,11 +45,39 @@ $this->setData([
         </h2>
 
         <?php foreach ($order['items'] as $it): ?>
-            <div style="display:flex; justify-content:space-between; font-size:13.5px; margin-bottom:6px;">
-                <span><?= esc($it['qty']) ?> × <?= esc($it['nama']) ?></span>
-                <span>Rp <?= number_format($it['qty'] * $it['harga'], 0, ',', '.') ?></span>
+            <div style="display:flex; justify-content:space-between; align-items:center; font-size:13.5px; margin-bottom:8px; gap:8px;">
+                <div>
+                    <span><?= esc($it['qty']) ?> × <?= esc($it['nama']) ?></span>
+                    <?php if (! empty($it['catatan'])): ?>
+                        <div style="font-size:12px; color:var(--text-muted);"><?= esc($it['catatan']) ?></div>
+                    <?php endif; ?>
+                </div>
+                <div style="display:flex; align-items:center; gap:8px;">
+                    <?php if ($canEditItem && ! empty($it['menu_id'])): ?>
+                        <form action="<?= site_url('kasir/pembayaran/' . $order['id'] . '/item') ?>" method="post" style="display:inline;">
+                            <?= csrf_field() ?>
+                            <input type="hidden" name="menu_id" value="<?= (int) $it['menu_id'] ?>">
+                            <button type="submit" name="delta" value="-1" class="btn btn-sm" style="padding:2px 8px;">−</button>
+                            <button type="submit" name="delta" value="1" class="btn btn-sm" style="padding:2px 8px;">+</button>
+                        </form>
+                    <?php endif; ?>
+                    <span style="font-weight:600;">Rp <?= number_format($it['qty'] * $it['harga'], 0, ',', '.') ?></span>
+                </div>
             </div>
         <?php endforeach; ?>
+
+        <?php if ($canEditItem && ! empty($menus)): ?>
+            <form action="<?= site_url('kasir/pembayaran/' . $order['id'] . '/item') ?>" method="post" style="display:flex; gap:6px; margin:10px 0 12px;">
+                <?= csrf_field() ?>
+                <input type="hidden" name="delta" value="1">
+                <select name="menu_id" class="input" style="padding:6px 10px; font-size:13px;">
+                    <?php foreach ($menus as $m): ?>
+                        <option value="<?= (int) $m['id'] ?>">+ <?= esc($m['nama']) ?> (Rp <?= number_format($m['harga'], 0, ',', '.') ?>)</option>
+                    <?php endforeach; ?>
+                </select>
+                <button type="submit" class="btn btn-sm">Tambah Item</button>
+            </form>
+        <?php endif; ?>
 
         <?php if (! empty($order['catatan'])): ?>
             <div class="alert alert-amber" style="margin:10px 0;">Racikan: <?= esc($order['catatan']) ?></div>
@@ -46,42 +88,60 @@ $this->setData([
             <span style="font-size:20px; font-weight:800; color:var(--accent);">Rp <?= number_format($order['total'], 0, ',', '.') ?></span>
         </div>
 
-        <form action="<?= site_url('kasir/pembayaran/' . $order['id'] . '/bayar') ?>" method="post">
-            <?= csrf_field() ?>
-            <input type="hidden" name="metode" id="pay-metode" value="<?= esc($order['metode']) ?>">
-
-            <div class="pill-group" style="margin-bottom:14px;">
-                <button type="button" class="pill pay-pill <?= $order['metode'] === 'QRIS' ? 'active' : '' ?>" onclick="setPayMetode(this, 'QRIS')">QRIS · verifikasi</button>
-                <button type="button" class="pill pay-pill <?= $order['metode'] === 'Tunai' ? 'active' : '' ?>" onclick="setPayMetode(this, 'Tunai')">Tunai</button>
+        <?php if ($isBatal): ?>
+            <div class="alert alert-error" style="margin-bottom:0;">
+                <strong>Pesanan telah dibatalkan.</strong><br>
+                Alasan: <?= esc($order['alasan_pembatalan'] ?? '-') ?>
             </div>
+        <?php elseif ($isLunas): ?>
+            <div class="alert alert-success" style="margin-bottom:12px;">
+                ✓ Lunas via <strong><?= esc($order['metode']) ?></strong>
+                <?php if (($order['metode'] ?? '') === 'Tunai' && ($order['uang_diterima'] ?? null) !== null): ?>
+                    · Diterima Rp <?= number_format((int) $order['uang_diterima'], 0, ',', '.') ?>
+                    · Kembalian Rp <?= number_format((int) ($order['kembalian'] ?? 0), 0, ',', '.') ?>
+                <?php endif; ?>
+            </div>
+            <a href="<?= site_url('barista/antrean') ?>" class="btn btn-primary btn-block">Buka Antrean Seduh →</a>
+        <?php else: ?>
+            <form action="<?= site_url('kasir/pembayaran/' . $order['id'] . '/bayar') ?>" method="post">
+                <?= csrf_field() ?>
+                <input type="hidden" name="metode" id="pay-metode" value="<?= esc($defaultMetode) ?>">
 
-            <div class="card" style="background:var(--surface-muted); box-shadow:none; margin-bottom:12px;">
-                <div style="font-weight:700; margin-bottom:4px;">Verifikasi QRIS Statis</div>
-                <div style="font-size:12.5px; color:var(--text-muted); margin-bottom:10px;">Cocokkan nominal, waktu, dan referensi mutasi.</div>
-                <div class="form-group">
-                    <input type="text" name="referensi_qris" class="input" placeholder="Referensi mutasi · QR-191126-0091">
+                <div class="pill-group" style="margin-bottom:14px;">
+                    <button type="button" class="pill pay-pill <?= $defaultMetode === 'QRIS' ? 'active' : '' ?>" onclick="setPayMetode(this, 'QRIS')">QRIS · verifikasi</button>
+                    <button type="button" class="pill pay-pill <?= $defaultMetode === 'TUNAI' ? 'active' : '' ?>" onclick="setPayMetode(this, 'TUNAI')">Tunai</button>
                 </div>
-                <label style="display:flex; align-items:center; gap:8px; font-size:13px; font-weight:600; color:var(--green-text);">
-                    <input type="checkbox" checked> Rp <?= number_format($order['total'], 0, ',', '.') ?> sudah masuk ke rekening toko
-                </label>
-            </div>
 
-            <div style="font-size:12.5px; color:var(--text-muted); margin-bottom:6px;">Jika metode diganti ke Tunai</div>
-            <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-bottom:14px;">
-                <input type="number" id="tunai-diterima" class="input" placeholder="Tunai diterima · Rp 50.000" value="50000" oninput="hitungKembalian(<?= (int) $order['total'] ?>)">
-                <input type="text" id="tunai-kembalian" class="input" readonly value="Kembalian · Rp <?= number_format(max(0, 50000 - $order['total']), 0, ',', '.') ?>">
-            </div>
+                <div id="box-qris" class="card" style="background:var(--surface-muted); box-shadow:none; margin-bottom:12px; display:<?= $defaultMetode === 'QRIS' ? 'block' : 'none' ?>;">
+                    <div style="font-weight:700; margin-bottom:4px;">Verifikasi QRIS Statis</div>
+                    <div style="font-size:12.5px; color:var(--text-muted); margin-bottom:10px;">Cocokkan nominal Rp <?= number_format($order['total'], 0, ',', '.') ?> pada mutasi masuk toko.</div>
+                    <label style="display:flex; align-items:center; gap:8px; font-size:13px; font-weight:600; color:var(--green-text);">
+                        <input type="checkbox" checked> Rp <?= number_format($order['total'], 0, ',', '.') ?> sudah masuk ke rekening toko
+                    </label>
+                </div>
 
-            <?php if ($order['status_bayar'] !== 'Lunas'): ?>
-                <button type="submit" class="btn btn-accent btn-block">Konfirmasi Lunas &amp; Masuk Antrean Seduh →</button>
-            <?php else: ?>
-                <a href="<?= site_url('barista/antrean') ?>" class="btn btn-primary btn-block">Buka Antrean Seduh →</a>
-            <?php endif; ?>
+                <div id="box-tunai" style="display:<?= $defaultMetode === 'TUNAI' ? 'block' : 'none' ?>; margin-bottom:14px;">
+                    <div style="font-size:12.5px; color:var(--text-muted); margin-bottom:6px;">Nominal uang tunai diterima dari pelanggan</div>
+                    <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px;">
+                        <input type="number" name="uang_diterima" id="tunai-diterima" class="input" min="<?= (int) $order['total'] ?>" value="<?= (int) $order['total'] ?>" oninput="hitungKembalian(<?= (int) $order['total'] ?>)">
+                        <input type="text" id="tunai-kembalian" class="input" readonly value="Kembalian · Rp 0">
+                    </div>
+                </div>
 
-            <div class="alert alert-success" style="margin-top:12px; margin-bottom:0;">
-                ✓ <strong>Otomatis (Double Job):</strong> Saat Lunas, pesanan langsung diteruskan ke tab <strong>Antrean Seduh</strong> tanpa klik kirim manual terpisah.
-            </div>
-        </form>
+                <button type="submit" class="btn btn-accent btn-block" <?= empty($shift['aktif']) ? 'disabled' : '' ?>>
+                    Konfirmasi Lunas &amp; Potong Stok →
+                </button>
+                <?php if (empty($shift['aktif'])): ?>
+                    <div class="alert alert-error" style="margin-top:10px; margin-bottom:0;">
+                        Belum ada shift aktif. Buka shift terlebih dahulu di halaman POS atau Manajemen Shift.
+                    </div>
+                <?php endif; ?>
+
+                <div class="alert alert-success" style="margin-top:12px; margin-bottom:0;">
+                    ✓ <strong>Transaksi Atomik:</strong> Saat Lunas, stok bahan baku dipotong otomatis sesuai <code>resep_menu</code> dan pesanan masuk ke <strong>Antrean Seduh</strong>.
+                </div>
+            </form>
+        <?php endif; ?>
     </div>
 
     <!-- Kanan: Pratinjau Struk Resmi & Pembatalan -->
@@ -93,7 +153,10 @@ $this->setData([
             </div>
             <div style="background:var(--surface-subtle); border:1px dashed var(--border); border-radius:10px; padding:12px 14px; font-size:12.5px; color:var(--text-muted);">
                 <div style="font-weight:800; color:var(--text); margin-bottom:4px;">POJOK UKM TANJUNG GADING · <?= esc($order['kode']) ?></div>
-                <div>Pelanggan: <?= esc($order['pelanggan']) ?> (<?= esc($order['layanan']) ?>) · <?= esc($order['waktu']) ?></div>
+                <div>Pelanggan: <?= esc($order['pelanggan']) ?> (<?= esc($order['layanan']) ?>) · <?= esc($order['waktu_bayar'] ?? $order['waktu']) ?></div>
+                <?php if (! empty($order['nama_kasir'])): ?>
+                    <div>Kasir: <?= esc($order['nama_kasir']) ?></div>
+                <?php endif; ?>
                 <div style="border-top:1px dashed var(--border); margin:8px 0; padding-top:8px;">
                     <?php foreach ($order['items'] as $it): ?>
                         <div style="display:flex; justify-content:space-between; color:var(--text);">
@@ -106,20 +169,32 @@ $this->setData([
                     <span>TOTAL (<?= esc($order['metode']) ?>)</span>
                     <span>Rp <?= number_format($order['total'], 0, ',', '.') ?></span>
                 </div>
+                <?php if ($isLunas && ($order['metode'] ?? '') === 'Tunai' && ($order['uang_diterima'] ?? null) !== null): ?>
+                    <div style="display:flex; justify-content:space-between; margin-top:4px;">
+                        <span>Tunai diterima</span>
+                        <span>Rp <?= number_format((int) $order['uang_diterima'], 0, ',', '.') ?></span>
+                    </div>
+                    <div style="display:flex; justify-content:space-between;">
+                        <span>Kembalian</span>
+                        <span>Rp <?= number_format((int) ($order['kembalian'] ?? 0), 0, ',', '.') ?></span>
+                    </div>
+                <?php endif; ?>
             </div>
         </div>
 
-        <div class="card">
-            <h3 style="font-size:16px; font-weight:800; margin:0 0 10px;">Batalkan pesanan (jika belum diracik)</h3>
-            <form action="<?= site_url('kasir/pembayaran/' . $order['id'] . '/batal') ?>" method="post">
-                <?= csrf_field() ?>
-                <div class="form-group">
-                    <input type="text" name="alasan" class="input" placeholder="Alasan wajib * · Contoh: Pelanggan ubah pesanan" required>
-                </div>
-                <button type="submit" class="btn btn-danger-soft btn-block">Batalkan &amp; Beri Tahu Pelanggan</button>
-                <div style="font-size:12px; color:var(--text-muted); margin-top:8px;">Jika sudah lunas, refund dan koreksi tercatat di Audit Log.</div>
-            </form>
-        </div>
+        <?php if ($canCancel): ?>
+            <div class="card">
+                <h3 style="font-size:16px; font-weight:800; margin:0 0 10px;">Batalkan pesanan (status Menunggu)</h3>
+                <form action="<?= site_url('kasir/pembayaran/' . $order['id'] . '/batal') ?>" method="post">
+                    <?= csrf_field() ?>
+                    <div class="form-group">
+                        <input type="text" name="alasan" maxlength="255" class="input" placeholder="Alasan wajib * · Contoh: Pelanggan ubah pesanan" required>
+                    </div>
+                    <button type="submit" class="btn btn-danger-soft btn-block">Batalkan Pesanan</button>
+                    <div style="font-size:12px; color:var(--text-muted); margin-top:8px;">Jika sudah lunas, stok bahan baku otomatis dikembalikan (<code>PENGEMBALIAN</code>) &amp; tercatat di Audit Log.</div>
+                </form>
+            </div>
+        <?php endif; ?>
     </div>
 </div>
 
@@ -128,6 +203,8 @@ function setPayMetode(btn, val) {
     document.querySelectorAll('.pay-pill').forEach(b => b.classList.remove('active'));
     btn.classList.add('active');
     document.getElementById('pay-metode').value = val;
+    document.getElementById('box-qris').style.display = val === 'QRIS' ? 'block' : 'none';
+    document.getElementById('box-tunai').style.display = val === 'TUNAI' ? 'block' : 'none';
 }
 function hitungKembalian(total) {
     const diterima = parseInt(document.getElementById('tunai-diterima').value || '0', 10);

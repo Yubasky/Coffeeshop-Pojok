@@ -1,9 +1,19 @@
 <?= $this->extend($isOwner ? 'layouts/owner' : 'layouts/staff') ?>
 
 <?php if (! $isOwner): ?>
-    <?php $this->setData(['staffTab' => 'stok', 'staffSubtitle' => 'Petugas Shift · Kontrol Stok Lapangan']); ?>
+    <?php
+    $userNama = session()->get('user')['nama'] ?? ($shift['kasir'] ?? 'Petugas');
+    $this->setData([
+        'staffTab'      => 'stok',
+        'staffSubtitle' => 'Petugas Shift · ' . $userNama . ' · Kontrol Stok Lapangan',
+    ]);
+    ?>
     <?= $this->section('topbarActions') ?>
-        <span class="badge badge-green">● Shift Pagi</span>
+        <?php if (! empty($shift['aktif'])): ?>
+            <span class="badge badge-green">● Shift <?= esc(ucfirst(strtolower($shift['jenis'] ?? 'Pagi'))) ?></span>
+        <?php else: ?>
+            <span class="badge badge-red">Shift Tutup</span>
+        <?php endif; ?>
     <?= $this->endSection() ?>
 <?php endif; ?>
 
@@ -22,12 +32,12 @@ $menipisCount  = count(array_filter($alertList, static fn($b) => ($b['status'] ?
         </h1>
         <p style="font-size:13px; color:var(--text-muted); margin:2px 0 0;">
             <?= $isOwner
-                ? 'Owner input Restock (belanja bahan); Petugas Shift update saat Buka/Tutup Shift & darurat habis.'
-                : 'Input stok dilakukan saat Buka/Tutup Shift agar tidak mengganggu jam ramai. Gunakan tombol darurat jika bahan habis mendadak.' ?>
+                ? 'Owner menambah bahan baku & mencatat mutasi stok (MASUK / PENYESUAIAN); stok otomatis berkurang sesuai resep_menu saat pesanan lunas.'
+                : 'Catat penambahan/penyesuaian fisik stok (FR-17) atau nonaktifkan menu terkait jika bahan habis mendadak.' ?>
         </p>
     </div>
     <?php if ($isOwner): ?>
-        <button type="button" class="btn btn-accent btn-sm" onclick="document.getElementById('form-tambah-bahan').style.display='block'">+ Input Restock / Bahan Baru</button>
+        <button type="button" class="btn btn-accent btn-sm" onclick="document.getElementById('form-tambah-bahan').style.display='block'">+ Tambah Bahan Baru</button>
     <?php else: ?>
         <form action="<?= site_url('stok/opname-shift') ?>" method="post">
             <?= csrf_field() ?>
@@ -43,27 +53,23 @@ $menipisCount  = count(array_filter($alertList, static fn($b) => ($b['status'] ?
     <!-- 3 Jadwal Kontrol Stok Lapangan -->
     <div class="pill-group" style="margin-bottom:14px;">
         <a href="<?= site_url('stok?mode=awal') ?>" class="pill <?= $mode === 'awal' ? 'active' : '' ?>">1. Cek Awal Shift (08.00)</a>
-        <a href="<?= site_url('stok?mode=darurat') ?>" class="pill <?= $mode === 'darurat' ? 'active' : '' ?>">2. Darurat Jam Ramai (1-Klik)</a>
+        <a href="<?= site_url('stok?mode=darurat') ?>" class="pill <?= $mode === 'darurat' ? 'active' : '' ?>">2. Darurat &amp; Mutasi Cepat</a>
         <a href="<?= site_url('stok?mode=tutup') ?>" class="pill <?= $mode === 'tutup' ? 'active' : '' ?>">3. Stock Opname Tutup Shift (15.00)</a>
     </div>
 <?php endif; ?>
 
-<!-- Form Tambah Bahan Baku (FR-16) -->
+<!-- Form Tambah Bahan Baku (FR-16: nama, satuan, stok_terkini awal >= 0) -->
 <div id="form-tambah-bahan" class="card" style="display:none; margin-bottom:16px;">
     <h3 style="margin:0 0 12px; font-size:16px; font-weight:800;">Tambah Bahan Baku Baru (STOK_AWAL)</h3>
-    <form action="<?= site_url('stok/tambah') ?>" method="post" style="display:grid; grid-template-columns:2fr 1fr 1fr 1fr auto; gap:10px; align-items:end;">
+    <form action="<?= site_url('stok/tambah') ?>" method="post" style="display:grid; grid-template-columns:2fr 1fr 1fr auto; gap:10px; align-items:end;">
         <?= csrf_field() ?>
         <div>
             <label class="form-label">Nama Bahan</label>
-            <input type="text" name="nama" class="input" placeholder="Contoh: Gula Aren" required>
+            <input type="text" name="nama" class="input" placeholder="Contoh: Gula Aren Cair" required>
         </div>
         <div>
-            <label class="form-label">Stok Awal</label>
-            <input type="number" step="0.1" name="stok" class="input" placeholder="1000" required>
-        </div>
-        <div>
-            <label class="form-label">Batas Minimum</label>
-            <input type="number" step="0.1" name="minimum" class="input" placeholder="500" required>
+            <label class="form-label">Stok Awal (≥ 0)</label>
+            <input type="number" step="0.01" min="0" name="stok" class="input" placeholder="1000" required>
         </div>
         <div>
             <label class="form-label">Satuan</label>
@@ -92,7 +98,7 @@ $menipisCount  = count(array_filter($alertList, static fn($b) => ($b['status'] ?
 
 <?php if (! empty($alertList)): ?>
     <div class="alert alert-amber" style="display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap;">
-        <span>⚠ <?= $menipisCount ?> bahan menipis · <?= $kritisCount ?> kritis di bawah batas minimum. Notifikasi otomatis terkirim ke Dashboard Owner.</span>
+        <span>⚠ <?= $menipisCount ?> bahan menipis · <?= $kritisCount ?> kritis (berdasarkan ambang operasional satuan).</span>
         <span class="badge badge-red">Pantau Owner Aktif</span>
     </div>
 <?php endif; ?>
@@ -103,11 +109,10 @@ $menipisCount  = count(array_filter($alertList, static fn($b) => ($b['status'] ?
             <thead>
                 <tr>
                     <th>Bahan baku</th>
-                    <th>Stok saat ini</th>
-                    <th>Batas Min.</th>
+                    <th>Stok Terkini</th>
                     <th>Status</th>
-                    <th>Menu Terkait</th>
-                    <th><?= $isOwner ? 'Restock / Koreksi Owner' : 'Aksi Cepat (1-Klik)' ?></th>
+                    <th>Menu Terkait (Resep)</th>
+                    <th>Mutasi Stok (FR-17)</th>
                 </tr>
             </thead>
             <tbody>
@@ -117,36 +122,31 @@ $menipisCount  = count(array_filter($alertList, static fn($b) => ($b['status'] ?
                     ?>
                     <tr>
                         <td style="font-weight:700;"><?= esc($b['nama']) ?></td>
-                        <td><?= esc(number_format((float) $b['stok'], 0, ',', '.')) ?> <?= esc($b['satuan']) ?></td>
-                        <td><?= esc(number_format((float) $b['minimum'], 0, ',', '.')) ?> <?= esc($b['satuan']) ?></td>
+                        <td><?= esc(number_format((float) $b['stok'], 2, ',', '.')) ?> <?= esc($b['satuan']) ?></td>
                         <td><span class="badge <?= $badgeClass ?>"><?= esc($b['status']) ?></span></td>
-                        <td style="color:var(--text-muted);"><?= esc($b['menu_terkait'] ?? '-') ?></td>
+                        <td style="color:var(--text-muted); font-size:12.5px;"><?= esc($b['menu_terkait'] ?? '-') ?></td>
                         <td>
-                            <?php if ($isOwner): ?>
-                                <form action="<?= site_url('stok/koreksi/' . $b['id']) ?>" method="post" style="display:flex; gap:6px; align-items:center;">
-                                    <?= csrf_field() ?>
-                                    <input type="number" step="1" name="delta" class="input" style="width:92px; padding:5px 8px;" value="1000">
-                                    <button type="submit" class="btn btn-sm <?= $b['status'] === 'Aman' ? '' : 'btn-accent' ?>">
-                                        <?= $b['status'] === 'Aman' ? 'Koreksi' : '+ Restock' ?>
-                                    </button>
-                                </form>
-                            <?php else: ?>
-                                <div style="display:flex; gap:6px; flex-wrap:wrap; align-items:center;">
+                            <form action="<?= site_url('stok/koreksi/' . $b['id']) ?>" method="post" style="display:flex; gap:6px; flex-wrap:wrap; align-items:center;">
+                                <?= csrf_field() ?>
+                                <select name="jenis_perubahan" class="input" style="width:120px; padding:5px 8px; font-size:12.5px;">
+                                    <option value="MASUK">MASUK (+)</option>
+                                    <option value="PENYESUAIAN">PENYESUAIAN</option>
+                                </select>
+                                <input type="number" step="0.01" name="delta" class="input" style="width:88px; padding:5px 8px;" value="<?= $isOwner ? '1000' : '100' ?>" required>
+                                <input type="text" name="keterangan" class="input" style="width:145px; padding:5px 8px; font-size:12.5px;" placeholder="Keterangan mutasi">
+                                <button type="submit" class="btn btn-sm <?= $b['status'] === 'Aman' ? '' : 'btn-accent' ?>">Simpan</button>
+                            </form>
+                            <?php if (! $isOwner && $b['status'] !== 'Aman'): ?>
+                                <div style="display:flex; gap:6px; margin-top:6px; flex-wrap:wrap;">
                                     <?php if ($b['status'] === 'Kritis'): ?>
                                         <form action="<?= site_url('stok/nonaktifkan-menu/' . $b['id']) ?>" method="post">
                                             <?= csrf_field() ?>
                                             <button type="submit" class="btn btn-sm btn-danger-soft">Nonaktifkan Menu Terkait</button>
                                         </form>
-                                    <?php elseif ($b['status'] === 'Menipis'): ?>
+                                    <?php else: ?>
                                         <form action="<?= site_url('stok/lapor-menipis/' . $b['id']) ?>" method="post">
                                             <?= csrf_field() ?>
                                             <button type="submit" class="btn btn-sm btn-accent">Lapor Owner Restock</button>
-                                        </form>
-                                    <?php else: ?>
-                                        <form action="<?= site_url('stok/koreksi/' . $b['id']) ?>" method="post" style="display:flex; gap:6px; align-items:center;">
-                                            <?= csrf_field() ?>
-                                            <input type="number" step="1" name="delta" class="input" style="width:76px; padding:4px 8px;" value="-100">
-                                            <button type="submit" class="btn btn-sm">Koreksi</button>
                                         </form>
                                     <?php endif; ?>
                                 </div>

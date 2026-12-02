@@ -32,8 +32,8 @@ $initials = strtoupper(substr($parts[0] ?? 'P', 0, 1) . substr($parts[1] ?? '', 
                         <?= esc($o['layanan']) ?> · Rp <?= number_format($o['total'], 0, ',', '.') ?>
                     </div>
                 </div>
-                <span class="badge <?= $o['status_bar'] === 'Selesai' ? 'badge-green' : ($o['status_bayar'] === 'Lunas' ? 'badge-orange' : 'badge-amber') ?>">
-                    <?= esc($o['status_bar'] === 'Selesai' ? 'Selesai' : $o['status_bayar']) ?>
+                <span class="badge <?= $o['status_bar'] === 'Dibatalkan' ? 'badge-red' : ($o['status_bar'] === 'Selesai' ? 'badge-green' : ($o['status_bayar'] === 'Lunas' ? 'badge-orange' : 'badge-amber')) ?>">
+                    <?= esc($o['status_bar'] === 'Dibatalkan' ? 'Dibatalkan' : ($o['status_bar'] === 'Selesai' ? 'Selesai' : $o['status_bayar'])) ?>
                 </span>
             </a>
         <?php endforeach; ?>

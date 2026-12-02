@@ -4,19 +4,49 @@ namespace App\Controllers\Kasir;
 
 use App\Controllers\BaseController;
 use App\Models\MenuModel;
-use App\Models\ShiftModel;
 use App\Services\DbHelper;
 use App\Services\MockDataService;
+use App\Services\NavStatsService;
+use App\Services\PesananService;
+use Throwable;
 
 class PosController extends BaseController
 {
     public function index()
     {
-        MockDataService::initSession();
-
         $kanalFilter  = (string) ($this->request->getGet('kanal') ?? 'Semua');
         $statusFilter = (string) ($this->request->getGet('status') ?? 'Semua');
         $search       = trim((string) $this->request->getGet('q'));
+
+        if (DbHelper::isReady()) {
+            $shift    = NavStatsService::getActiveShiftSummary();
+            $pesanan  = (new PesananService())->getDaftarPesananKasir($kanalFilter, $statusFilter, $search);
+            $menuRows = (new MenuModel())->filterMenus(true, 'SEMUA', '');
+            $menus    = array_map(static function (array $m): array {
+                return [
+                    'id'       => (int) $m['menu_id'],
+                    'nama'     => $m['nama'],
+                    'kategori' => $m['kategori'],
+                    'harga'    => (int) $m['harga'],
+                    'aktif'    => true,
+                ];
+            }, $menuRows);
+
+            return view('kasir/pos', [
+                'title'        => 'POS & Antrean Kasir — Pojok UKM Tanjung Gading',
+                'shift'        => $shift,
+                'orders'       => $pesanan['orders'],
+                'totalOrders'  => $pesanan['totalOrders'],
+                'onlineCount'  => $pesanan['onlineCount'],
+                'offlineCount' => $pesanan['offlineCount'],
+                'kanalFilter'  => $kanalFilter,
+                'statusFilter' => $statusFilter,
+                'search'       => $search,
+                'menus'        => $menus,
+            ]);
+        }
+
+        MockDataService::initSession();
 
         $allOrders    = MockDataService::getOrders();
         $onlineCount  = count(array_filter($allOrders, static fn($o) => $o['kanal'] === 'Online'));
@@ -38,32 +68,8 @@ class PosController extends BaseController
             return true;
         });
 
-        if (DbHelper::isReady()) {
-            $activeShift = (new ShiftModel())->getActiveShift();
-            $shift       = $activeShift ? [
-                'aktif' => true,
-                'jenis' => $activeShift['jenis_shift'],
-                'kasir' => $activeShift['nama_kasir_pembuka'] ?? '-',
-            ] : [
-                'aktif' => false,
-                'jenis' => 'PAGI',
-                'kasir' => '-',
-            ];
-
-            $menuRows = (new MenuModel())->filterMenus(true, 'SEMUA', '');
-            $menus    = array_slice(array_map(static function (array $m): array {
-                return [
-                    'id'       => (int) $m['menu_id'],
-                    'nama'     => $m['nama'],
-                    'kategori' => $m['kategori'],
-                    'harga'    => (int) $m['harga'],
-                    'aktif'    => true,
-                ];
-            }, $menuRows), 0, 8);
-        } else {
-            $shift = MockDataService::getShift();
-            $menus = array_slice(array_values(array_filter(MockDataService::getMenus(), static fn($m) => $m['aktif'])), 0, 8);
-        }
+        $shift = MockDataService::getShift();
+        $menus = array_values(array_filter(MockDataService::getMenus(), static fn($m) => $m['aktif']));
 
         return view('kasir/pos', [
             'title'        => 'POS & Antrean Kasir — Pojok UKM Tanjung Gading',
@@ -81,20 +87,38 @@ class PosController extends BaseController
 
     public function storeOffline()
     {
-        MockDataService::initSession();
-
         $pelanggan = trim((string) $this->request->getPost('pelanggan'));
         if ($pelanggan === '') {
             $pelanggan = 'Pelanggan langsung';
         }
-        $layanan = (string) ($this->request->getPost('layanan') ?? 'Minum di Tempat');
-        $catatan = trim((string) $this->request->getPost('catatan'));
+        $layanan   = (string) ($this->request->getPost('layanan') ?? 'Minum di Tempat');
+        $catatan   = trim((string) $this->request->getPost('catatan'));
         $itemsJson = (string) $this->request->getPost('items_json');
-        $items = json_decode($itemsJson, true);
+        $items     = json_decode($itemsJson, true);
 
         if (! is_array($items) || empty($items)) {
             return redirect()->back()->with('error', 'Pilih minimal 1 minuman untuk membuat pesanan offline.');
         }
+
+        if (mb_strlen($catatan) > 100) {
+            return redirect()->back()->with('error', 'Catatan racikan maksimal 100 karakter.');
+        }
+
+        if (DbHelper::isReady()) {
+            $user    = session()->get('user');
+            $kasirId = (int) ($user['id'] ?? 0);
+
+            try {
+                $hasil = (new PesananService())->buatPesananKasir($kasirId, $pelanggan, $items, $catatan);
+            } catch (Throwable $e) {
+                return redirect()->back()->with('error', $e->getMessage());
+            }
+
+            return redirect()->to('/kasir/pembayaran/' . $hasil['pesanan_id'])
+                ->with('success', 'Pesanan langsung ' . $hasil['nomor_pesanan'] . ' dibuat. Silakan lanjutkan pembayaran.');
+        }
+
+        MockDataService::initSession();
 
         $total = 0;
         foreach ($items as $it) {
@@ -103,7 +127,7 @@ class PosController extends BaseController
 
         $orders = MockDataService::getOrders();
         $nextId = count($orders) + 1;
-        $kode   = 'ORD-20261119-' . str_pad((string) $nextId, 4, '0', STR_PAD_LEFT);
+        $kode   = 'ORD-' . date('Ymd') . '-' . str_pad((string) $nextId, 4, '0', STR_PAD_LEFT);
 
         $newOrder = [
             'id'              => $nextId,
@@ -130,4 +154,3 @@ class PosController extends BaseController
             ->with('success', 'Pesanan offline ' . $newOrder['nomor_pendek'] . ' dibuat. Silakan lanjutkan pembayaran.');
     }
 }
-

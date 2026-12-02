@@ -3,10 +3,13 @@
 namespace App\Controllers\Owner;
 
 use App\Controllers\BaseController;
+use App\Models\BahanBakuModel;
 use App\Models\LogAktivitasModel;
 use App\Models\MenuModel;
+use App\Models\ResepMenuModel;
 use App\Services\DbHelper;
 use App\Services\MockDataService;
+use App\Services\UiHelper;
 
 class MenuController extends BaseController
 {
@@ -19,22 +22,27 @@ class MenuController extends BaseController
             $menuModel     = new MenuModel();
             $rows          = $menuModel->filterMenus(null, $kategori, $search);
             $totalAllMenus = $menuModel->countAllResults();
+            $resepByMenu   = (new ResepMenuModel())->getAllGroupedByMenu();
+            $daftarBahan   = (new BahanBakuModel())->orderBy('nama', 'ASC')->findAll();
 
             $menus = array_map(static function (array $m): array {
                 return [
-                    'id'       => (int) $m['menu_id'],
-                    'nama'     => $m['nama'],
-                    'kategori' => $m['kategori'],
-                    'harga'    => (int) $m['harga'],
-                    'aktif'    => filter_var($m['aktif'], FILTER_VALIDATE_BOOLEAN),
+                    'id'        => (int) $m['menu_id'],
+                    'nama'      => $m['nama'],
+                    'kategori'  => $m['kategori'],
+                    'harga'     => (int) $m['harga'],
+                    'deskripsi' => $m['deskripsi'] ?? '',
+                    'aktif'     => DbHelper::toBool($m['aktif']),
                 ];
             }, $rows);
 
             return view('owner/menu', [
-                'title'         => 'Katalog Menu — Owner Pojok UKM',
+                'title'         => 'Katalog Menu & Resep — Owner Pojok UKM',
                 'activeNav'     => 'menu',
                 'menus'         => $menus,
                 'totalAllMenus' => $totalAllMenus,
+                'resepByMenu'   => $resepByMenu,
+                'daftarBahan'   => $daftarBahan,
                 'search'        => $search,
                 'kategori'      => $kategori,
             ]);
@@ -58,6 +66,8 @@ class MenuController extends BaseController
             'activeNav'     => 'menu',
             'menus'         => array_values($menus),
             'totalAllMenus' => count($allMenus),
+            'resepByMenu'   => [],
+            'daftarBahan'   => [],
             'search'        => $search,
             'kategori'      => $kategori,
         ]);
@@ -65,13 +75,14 @@ class MenuController extends BaseController
 
     public function store()
     {
-        $nama     = trim((string) $this->request->getPost('nama'));
-        $kategori = strtoupper((string) ($this->request->getPost('kategori') ?? 'KOPI'));
-        $harga    = (int) $this->request->getPost('harga');
-        $katValid = $kategori === 'NON_KOPI' ? 'NON_KOPI' : 'KOPI';
+        $nama      = trim((string) $this->request->getPost('nama'));
+        $kategori  = strtoupper((string) ($this->request->getPost('kategori') ?? 'KOPI'));
+        $harga     = (int) $this->request->getPost('harga');
+        $deskripsi = trim((string) $this->request->getPost('deskripsi'));
+        $katValid  = $kategori === 'NON_KOPI' ? 'NON_KOPI' : 'KOPI';
 
         if ($nama === '' || $harga <= 0) {
-            return redirect()->back()->with('error', 'Nama menu dan harga valid wajib diisi.');
+            return redirect()->back()->with('error', 'Nama menu dan harga valid (> 0) wajib diisi.');
         }
 
         if (DbHelper::isReady()) {
@@ -86,6 +97,7 @@ class MenuController extends BaseController
                 'nama'             => $nama,
                 'kategori'         => $katValid,
                 'harga'            => $harga,
+                'deskripsi'        => $deskripsi !== '' ? $deskripsi : null,
                 'aktif'            => 'true',
                 'waktu_dibuat'     => $now,
                 'waktu_diperbarui' => $now,
@@ -101,16 +113,13 @@ class MenuController extends BaseController
                 'Menambah menu baru "' . $nama . '" (Rp ' . number_format($harga, 0, ',', '.') . ')'
             );
 
-            return redirect()->to('/owner/menu')->with('success', 'Menu "' . $nama . '" berhasil ditambahkan.');
+            return redirect()->to('/owner/menu')->with('success', 'Menu "' . $nama . '" berhasil ditambahkan. Silakan atur komposisi resepnya.');
         }
 
         MockDataService::initSession();
         $menus      = MockDataService::getMenus();
         $newId      = count($menus) + 1;
-        $bahanUtama = trim((string) $this->request->getPost('bahan_utama'));
-        if ($bahanUtama === '') {
-            $bahanUtama = \App\Services\UiHelper::bahanUtamaForMenu($nama, $katValid);
-        }
+        $bahanUtama = UiHelper::bahanUtamaForMenu($nama, $katValid);
 
         array_unshift($menus, [
             'id'          => $newId,
@@ -190,7 +199,7 @@ class MenuController extends BaseController
                 return redirect()->back()->with('error', 'Menu tidak ditemukan.');
             }
 
-            $statusBaru = ! filter_var($menu['aktif'], FILTER_VALIDATE_BOOLEAN);
+            $statusBaru = ! DbHelper::toBool($menu['aktif']);
             $statusText = $statusBaru ? 'Aktif' : 'Nonaktif';
 
             $menuModel->update($id, [
@@ -231,5 +240,121 @@ class MenuController extends BaseController
         MockDataService::addAudit($user['nama'] . ' / Owner', 'Ubah Status Menu', $namaMenu . ' → ' . $statusText);
 
         return redirect()->to('/owner/menu')->with('success', 'Status "' . $namaMenu . '" diubah menjadi ' . $statusText . '.');
+    }
+
+    public function tambahResep(int $menuId)
+    {
+        if (! DbHelper::isReady()) {
+            return redirect()->back()->with('error', 'Manajemen resep membutuhkan koneksi PostgreSQL aktif.');
+        }
+
+        $bahanId = (int) $this->request->getPost('bahan_baku_id');
+        $jumlah  = (float) $this->request->getPost('jumlah_dibutuhkan');
+
+        if ($bahanId <= 0 || $jumlah <= 0) {
+            return redirect()->back()->with('error', 'Pilih bahan baku dan isi takaran lebih dari 0.');
+        }
+
+        $menu  = (new MenuModel())->find($menuId);
+        $bahan = (new BahanBakuModel())->find($bahanId);
+        if (! $menu || ! $bahan) {
+            return redirect()->back()->with('error', 'Menu atau bahan baku tidak ditemukan.');
+        }
+
+        $resepModel = new ResepMenuModel();
+        $duplikat   = $resepModel
+            ->where('menu_id', $menuId)
+            ->where('bahan_baku_id', $bahanId)
+            ->first();
+
+        if ($duplikat) {
+            return redirect()->back()->with('error', 'Bahan "' . $bahan['nama'] . '" sudah ada di resep "' . $menu['nama'] . '". Gunakan ubah takaran.');
+        }
+
+        $now     = date('Y-m-d H:i:sP');
+        $resepId = (int) $resepModel->insert([
+            'menu_id'           => $menuId,
+            'bahan_baku_id'     => $bahanId,
+            'jumlah_dibutuhkan' => round($jumlah, 2),
+            'waktu_dibuat'      => $now,
+            'waktu_diperbarui'  => $now,
+        ], true);
+
+        $user = session()->get('user');
+        (new LogAktivitasModel())->catat(
+            isset($user['id']) ? (int) $user['id'] : null,
+            'TAMBAH_RESEP_MENU',
+            'resep_menu',
+            $resepId,
+            ['menu' => $menu['nama'], 'bahan' => $bahan['nama'], 'jumlah' => $jumlah],
+            'Menambah bahan "' . $bahan['nama'] . '" (' . $jumlah . ' ' . $bahan['satuan'] . ') ke resep ' . $menu['nama']
+        );
+
+        return redirect()->to('/owner/menu#resep-' . $menuId)
+            ->with('success', 'Bahan "' . $bahan['nama'] . '" ditambahkan ke resep "' . $menu['nama'] . '".');
+    }
+
+    public function updateResep(int $menuId, int $resepId)
+    {
+        if (! DbHelper::isReady()) {
+            return redirect()->back()->with('error', 'Manajemen resep membutuhkan koneksi PostgreSQL aktif.');
+        }
+
+        $jumlah = (float) $this->request->getPost('jumlah_dibutuhkan');
+        if ($jumlah <= 0) {
+            return redirect()->back()->with('error', 'Takaran bahan harus lebih dari 0.');
+        }
+
+        $resepModel = new ResepMenuModel();
+        $resep      = $resepModel->find($resepId);
+        if (! $resep || (int) $resep['menu_id'] !== $menuId) {
+            return redirect()->back()->with('error', 'Item resep tidak ditemukan.');
+        }
+
+        $resepModel->update($resepId, [
+            'jumlah_dibutuhkan' => round($jumlah, 2),
+            'waktu_diperbarui'  => date('Y-m-d H:i:sP'),
+        ]);
+
+        $user = session()->get('user');
+        (new LogAktivitasModel())->catat(
+            isset($user['id']) ? (int) $user['id'] : null,
+            'UBAH_RESEP_MENU',
+            'resep_menu',
+            $resepId,
+            ['menu_id' => $menuId, 'jumlah_lama' => (float) $resep['jumlah_dibutuhkan'], 'jumlah_baru' => round($jumlah, 2)],
+            'Mengubah takaran resep #' . $resepId . ' menjadi ' . round($jumlah, 2)
+        );
+
+        return redirect()->to('/owner/menu#resep-' . $menuId)
+            ->with('success', 'Takaran resep berhasil diperbarui.');
+    }
+
+    public function hapusResep(int $menuId, int $resepId)
+    {
+        if (! DbHelper::isReady()) {
+            return redirect()->back()->with('error', 'Manajemen resep membutuhkan koneksi PostgreSQL aktif.');
+        }
+
+        $resepModel = new ResepMenuModel();
+        $resep      = $resepModel->find($resepId);
+        if (! $resep || (int) $resep['menu_id'] !== $menuId) {
+            return redirect()->back()->with('error', 'Item resep tidak ditemukan.');
+        }
+
+        $resepModel->delete($resepId);
+
+        $user = session()->get('user');
+        (new LogAktivitasModel())->catat(
+            isset($user['id']) ? (int) $user['id'] : null,
+            'HAPUS_RESEP_MENU',
+            'resep_menu',
+            $resepId,
+            ['menu_id' => $menuId, 'bahan_baku_id' => (int) $resep['bahan_baku_id']],
+            'Menghapus komponen bahan dari resep menu #' . $menuId
+        );
+
+        return redirect()->to('/owner/menu#resep-' . $menuId)
+            ->with('success', 'Komponen bahan dihapus dari resep.');
     }
 }

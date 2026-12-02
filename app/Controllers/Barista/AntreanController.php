@@ -3,12 +3,28 @@
 namespace App\Controllers\Barista;
 
 use App\Controllers\BaseController;
+use App\Services\DbHelper;
 use App\Services\MockDataService;
+use App\Services\NavStatsService;
+use App\Services\PesananService;
+use Throwable;
 
 class AntreanController extends BaseController
 {
     public function index()
     {
+        if (DbHelper::isReady()) {
+            $antrean = (new PesananService())->getAntreanBarista();
+
+            return view('barista/antrean', [
+                'title'    => 'Antrean Seduh — Pojok UKM Tanjung Gading',
+                'staffTab' => 'bar',
+                'shift'    => NavStatsService::getActiveShiftSummary(),
+                'menunggu' => $antrean['menunggu'],
+                'diproses' => $antrean['diproses'],
+            ]);
+        }
+
         MockDataService::initSession();
 
         $orders = array_filter(MockDataService::getOrders(), static function ($o) {
@@ -29,6 +45,19 @@ class AntreanController extends BaseController
 
     public function mulai(int $id)
     {
+        if (DbHelper::isReady()) {
+            $user   = session()->get('user');
+            $stafId = (int) ($user['id'] ?? 0);
+
+            try {
+                (new PesananService())->transisiStatusBarista($id, $stafId, 'DIPROSES');
+            } catch (Throwable $e) {
+                return redirect()->to('/barista/antrean')->with('error', $e->getMessage());
+            }
+
+            return redirect()->to('/barista/antrean')->with('success', 'Pesanan #' . $id . ' mulai diseduh.');
+        }
+
         MockDataService::initSession();
         $orders = MockDataService::getOrders();
 
@@ -47,6 +76,19 @@ class AntreanController extends BaseController
 
     public function selesai(int $id)
     {
+        if (DbHelper::isReady()) {
+            $user   = session()->get('user');
+            $stafId = (int) ($user['id'] ?? 0);
+
+            try {
+                (new PesananService())->transisiStatusBarista($id, $stafId, 'SELESAI');
+            } catch (Throwable $e) {
+                return redirect()->to('/barista/antrean')->with('error', $e->getMessage());
+            }
+
+            return redirect()->to('/barista/antrean')->with('success', 'Pesanan #' . $id . ' selesai! Status di HP Pelanggan otomatis diperbarui.');
+        }
+
         MockDataService::initSession();
         $orders = MockDataService::getOrders();
 
@@ -65,4 +107,3 @@ class AntreanController extends BaseController
         return redirect()->to('/barista/antrean')->with('success', 'Pesanan #' . $id . ' selesai! Status di HP Pelanggan otomatis diperbarui.');
     }
 }
-

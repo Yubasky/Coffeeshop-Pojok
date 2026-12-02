@@ -4,7 +4,7 @@
 <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:10px;">
     <div>
         <h1 style="font-size:24px; font-weight:800; margin:0 0 2px;">Mau ngopi apa?</h1>
-        <div style="font-size:12.5px; color:var(--text-muted);">Kamis, 19 Nov 2026 · 08.00–22.00 WIB</div>
+        <div style="font-size:12.5px; color:var(--text-muted);"><?= date('d M Y') ?> · 08.00–22.00 WIB</div>
     </div>
     <span class="badge badge-green">● Buka</span>
 </div>

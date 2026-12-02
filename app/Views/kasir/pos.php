@@ -1,25 +1,24 @@
 <?= $this->extend('layouts/staff') ?>
 
 <?php
+$userNama = session()->get('user')['nama'] ?? ($shift['kasir'] ?? 'Petugas');
 $this->setData([
     'staffTab'      => 'pos',
-    'staffSubtitle' => 'Petugas Shift · ' . ($shift['kasir'] ?? 'Rina') . ' (Kasir & Barista) · 19 Nov 2026',
+    'staffSubtitle' => 'Petugas Shift · ' . $userNama . ' (Kasir & Barista) · ' . date('d M Y · H.i') . ' WIB',
 ]);
 ?>
 
 <?= $this->section('topbarActions') ?>
 <form action="<?= site_url('kasir/shift/toggle') ?>" method="post" style="display:flex; align-items:center; gap:6px;">
     <?= csrf_field() ?>
-    <button type="submit" name="jenis" value="PAGI" class="pill <?= ($shift['jenis'] ?? 'PAGI') === 'PAGI' ? 'active' : '' ?>" style="padding:5px 10px; font-size:12px;">Pagi</button>
-    <button type="submit" name="jenis" value="SORE" class="pill <?= ($shift['jenis'] ?? 'PAGI') === 'SORE' ? 'active' : '' ?>" style="padding:5px 10px; font-size:12px;">Sore</button>
-
     <?php if (! empty($shift['aktif'])): ?>
         <span class="badge badge-green">● Shift <?= esc(ucfirst(strtolower($shift['jenis'] ?? 'Pagi'))) ?></span>
         <a href="<?= site_url('kasir/shift') ?>" class="btn btn-sm">Rekap Shift</a>
         <button type="submit" name="action" value="tutup" class="btn btn-sm">Tutup shift</button>
     <?php else: ?>
         <span class="badge badge-red">Shift tutup</span>
-        <button type="submit" name="action" value="buka" class="btn btn-sm btn-primary">Buka shift</button>
+        <button type="submit" name="jenis" value="PAGI" class="btn btn-sm btn-primary">Buka Pagi</button>
+        <button type="submit" name="jenis" value="SORE" class="btn btn-sm">Buka Sore</button>
     <?php endif; ?>
 </form>
 <?= $this->endSection() ?>
@@ -51,64 +50,83 @@ $this->setData([
             <input type="hidden" name="status" value="<?= esc($statusFilter) ?>">
             <div class="input-search-wrap">
                 <span class="input-search-icon"><?= \App\Services\UiHelper::iconSvg('search') ?></span>
-                <input type="text" name="q" class="input" placeholder="Cari nomor pesanan / nama pelanggan" value="<?= esc($search) ?>">
+                <input type="text" name="q" id="pos-search-input" class="input" placeholder="Cari nomor pesanan / nama pelanggan" value="<?= esc($search) ?>">
             </div>
         </form>
 
         <div style="display:flex; flex-direction:column; gap:10px; margin-bottom:14px;">
-            <?php foreach ($orders as $o): ?>
-                <a href="<?= site_url('kasir/pembayaran/' . $o['id']) ?>" class="card card-hover" style="display:block;">
-                    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:4px; gap:8px;">
-                        <div style="font-weight:700;">
-                            <?= esc($o['nomor_pendek']) ?> · <?= esc($o['pelanggan']) ?> · <?= esc($o['kanal']) ?> · <?= esc($o['layanan']) ?>
+            <?php if (empty($orders)): ?>
+                <div class="card" style="text-align:center; color:var(--text-muted); padding:24px;">
+                    Tidak ada pesanan yang sesuai filter.
+                </div>
+            <?php else: ?>
+                <?php foreach ($orders as $o): ?>
+                    <?php $isBatal = ($o['status_bar'] ?? '') === 'Dibatalkan'; ?>
+                    <a href="<?= site_url('kasir/pembayaran/' . $o['id']) ?>" class="card card-hover" style="display:block;">
+                        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:4px; gap:8px;">
+                            <div style="font-weight:700;">
+                                <?= esc($o['nomor_pendek']) ?> · <?= esc($o['pelanggan']) ?> · <?= esc($o['kanal']) ?> · <?= esc($o['layanan']) ?>
+                            </div>
+                            <div style="display:flex; gap:6px; align-items:center;">
+                                <?php if ($isBatal): ?>
+                                    <span class="badge badge-red">Dibatalkan</span>
+                                <?php else: ?>
+                                    <span class="badge <?= $o['status_bayar'] === 'Lunas' ? 'badge-green' : 'badge-amber' ?>">
+                                        <?= esc($o['status_bayar']) ?>
+                                    </span>
+                                <?php endif; ?>
+                            </div>
                         </div>
-                        <span class="badge <?= $o['status_bayar'] === 'Lunas' ? 'badge-green' : 'badge-amber' ?>">
-                            <?= esc($o['status_bayar']) ?>
-                        </span>
-                    </div>
-                    <div style="font-size:13px; color:var(--text-muted); margin-bottom:6px;">
-                        <?php
-                        $summary = array_map(static fn($i) => $i['qty'] . ' ' . $i['nama'], $o['items']);
-                        echo esc(implode(' + ', $summary));
-                        if (! empty($o['catatan'])) {
-                            echo ' · ' . esc($o['catatan']);
-                        }
-                        if ($o['status_bar'] === 'Diproses') {
-                            echo ' · Sedang Diseduh';
-                        } elseif ($o['status_bar'] === 'Selesai') {
-                            echo ' · Selesai';
-                        }
-                        ?>
-                    </div>
-                    <div style="display:flex; justify-content:space-between; align-items:center;">
-                        <span style="font-size:12.5px; color:var(--text-muted);"><?= esc($o['waktu']) ?></span>
-                        <span style="font-weight:800; color:<?= $o['status_bayar'] === 'Lunas' ? 'var(--text)' : 'var(--accent)' ?>;">
-                            Rp <?= number_format($o['total'], 0, ',', '.') ?> →
-                        </span>
-                    </div>
-                </a>
-            <?php endforeach; ?>
+                        <div style="font-size:13px; color:var(--text-muted); margin-bottom:6px;">
+                            <?php
+                            $summary = array_map(static fn($i) => $i['qty'] . ' ' . $i['nama'], $o['items']);
+                            echo esc(implode(' + ', $summary));
+                            if (! empty($o['catatan'])) {
+                                echo ' · ' . esc($o['catatan']);
+                            }
+                            if ($o['status_bar'] === 'Diproses') {
+                                echo ' · Sedang Diseduh';
+                            } elseif ($o['status_bar'] === 'Selesai') {
+                                echo ' · Selesai';
+                            }
+                            ?>
+                        </div>
+                        <div style="display:flex; justify-content:space-between; align-items:center;">
+                            <span style="font-size:12.5px; color:var(--text-muted);"><?= esc($o['kode']) ?> · <?= esc($o['waktu']) ?></span>
+                            <span style="font-weight:800; color:<?= $o['status_bayar'] === 'Lunas' ? 'var(--text)' : 'var(--accent)' ?>;">
+                                Rp <?= number_format($o['total'], 0, ',', '.') ?> →
+                            </span>
+                        </div>
+                    </a>
+                <?php endforeach; ?>
+            <?php endif; ?>
         </div>
 
         <div class="card" style="display:flex; justify-content:space-between; align-items:center; gap:10px; padding:12px 14px;">
-            <span style="font-size:12.5px; font-weight:600; color:var(--green-text);">
-                ✓ Shift <?= esc(ucfirst(strtolower($shift['jenis'] ?? 'Pagi'))) ?> (<?= esc($shift['jam'] ?? '08.00–15.00 WIB') ?>) · Stok awal sudah dicek
-            </span>
+            <?php if (! empty($shift['aktif'])): ?>
+                <span style="font-size:12.5px; font-weight:600; color:var(--green-text);">
+                    ✓ Shift <?= esc(ucfirst(strtolower($shift['jenis'] ?? 'Pagi'))) ?> (<?= esc($shift['jam'] ?? '08.00–15.00 WIB') ?>) · Pembuka: <?= esc($shift['kasir'] ?? '-') ?>
+                </span>
+            <?php else: ?>
+                <span style="font-size:12.5px; font-weight:600; color:var(--red-text, #b91c1c);">
+                    ⚠ Belum ada shift aktif. Buka shift di pojok kanan atas sebelum konfirmasi pembayaran.
+                </span>
+            <?php endif; ?>
             <a href="<?= site_url('stok?mode=tutup') ?>" class="btn btn-sm">Opname &amp; Tutup Shift</a>
         </div>
     </div>
 
     <!-- Kolom Kanan: POS Pesanan Offline -->
     <div class="card" style="padding:20px;">
-        <h2 style="font-size:20px; font-weight:800; margin:0 0 14px;">POS · Pesanan offline</h2>
+        <h2 style="font-size:20px; font-weight:800; margin:0 0 14px;">POS · Pesanan langsung</h2>
 
         <form action="<?= site_url('kasir/pos/offline') ?>" method="post" id="pos-form">
             <?= csrf_field() ?>
-            <input type="hidden" name="items_json" id="pos-items-json" value="">
+            <input type="hidden" name="items_json" id="pos-items-json" value="[]">
             <input type="hidden" name="layanan" id="pos-layanan" value="Minum di Tempat">
 
             <div class="form-group">
-                <input type="text" name="pelanggan" class="input" placeholder="Nama pelanggan · Pelanggan langsung">
+                <input type="text" name="pelanggan" id="pos-pelanggan-input" class="input" placeholder="Nama pelanggan · Pelanggan langsung">
             </div>
 
             <div class="pill-group" style="margin-bottom:14px;">
@@ -116,7 +134,7 @@ $this->setData([
                 <button type="button" class="pill pos-layanan" onclick="setPosLayanan(this, 'Take Away')">Take Away</button>
             </div>
 
-            <div class="menu-grid" style="margin-bottom:16px;">
+            <div class="menu-grid" style="margin-bottom:16px; max-height:320px; overflow-y:auto; padding-right:2px;">
                 <?php foreach ($menus as $m): ?>
                     <button type="button" class="card card-hover" style="padding:10px 12px; text-align:left; cursor:pointer; background:var(--surface-muted); box-shadow:none;"
                             onclick="addPosItem(<?= (int) $m['id'] ?>, '<?= esc($m['nama'], 'js') ?>', <?= (int) $m['harga'] ?>)">
@@ -135,7 +153,7 @@ $this->setData([
             </div>
 
             <div class="form-group">
-                <input type="text" name="catatan" class="input" placeholder="Catatan · Gula normal, es sedikit">
+                <input type="text" name="catatan" id="pos-catatan-input" maxlength="100" class="input" placeholder="Catatan · Gula normal, es sedikit">
             </div>
 
             <div style="display:flex; justify-content:space-between; align-items:center; margin:12px 0 14px;">
@@ -145,16 +163,23 @@ $this->setData([
 
             <button type="submit" class="btn btn-primary btn-block">Buat &amp; Bayar Pesanan</button>
             <div style="font-size:12px; color:var(--text-muted); margin-top:8px;">
-                Sekali bayar → otomatis masuk ke Antrean Seduh.
+                Sekali bayar → stok resep dipotong atomik &amp; otomatis masuk Antrean Seduh.
             </div>
         </form>
     </div>
 </div>
 
 <script>
-let posCart = [
-    { id: 1, nama: 'Kopi Susu Gading', harga: 18000, qty: 2 }
-];
+let posCart = [];
+
+function escHtml(str) {
+    return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+}
 
 function setPosLayanan(btn, val) {
     document.querySelectorAll('.pos-layanan').forEach(b => b.classList.remove('active'));
@@ -164,15 +189,18 @@ function setPosLayanan(btn, val) {
 
 function addPosItem(id, nama, harga) {
     const found = posCart.find(i => i.id === id);
-    if (found) found.qty++;
-    else posCart.push({ id, nama, harga, qty: 1 });
+    if (found) {
+        if (found.qty < 99) found.qty++;
+    } else {
+        posCart.push({ id, nama, harga, qty: 1 });
+    }
     renderPosCart();
 }
 
 function changePosQty(id, delta) {
     const found = posCart.find(i => i.id === id);
     if (!found) return;
-    found.qty += delta;
+    found.qty = Math.min(99, found.qty + delta);
     posCart = posCart.filter(i => i.qty > 0);
     renderPosCart();
 }
@@ -190,7 +218,7 @@ function renderPosCart() {
             totalRp += i.qty * i.harga;
             return `<div style="display:flex; justify-content:space-between; align-items:center; padding:6px 0; border-bottom:1px solid var(--border);">
                 <div>
-                    <div style="font-weight:700; font-size:13.5px;">${i.nama}</div>
+                    <div style="font-weight:700; font-size:13.5px;">${escHtml(i.nama)}</div>
                     <div style="font-size:12px; color:var(--text-muted);">Rp ${i.harga.toLocaleString('id-ID')} / cup</div>
                 </div>
                 <div style="display:flex; align-items:center; gap:8px;">
@@ -208,5 +236,14 @@ function renderPosCart() {
 }
 
 renderPosCart();
+
+// Polling antrean baru ≤ 5 detik hanya ketika form POS sedang kosong/tidak diketik
+setInterval(() => {
+    const activeEl = document.activeElement;
+    const isTyping = activeEl && ['INPUT', 'TEXTAREA', 'SELECT'].includes(activeEl.tagName);
+    if (posCart.length === 0 && !isTyping) {
+        window.location.reload();
+    }
+}, 5000);
 </script>
 <?= $this->endSection() ?>

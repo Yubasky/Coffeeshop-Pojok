@@ -46,7 +46,7 @@
         <input type="hidden" name="menu_id" id="upd-menu-id" value="">
 
         <div class="form-group">
-            <input type="text" name="catatan" class="input" placeholder="Catatan racikan · Less sugar, es sedikit" value="<?= esc($cart[0]['catatan'] ?? '') ?>">
+            <input type="text" name="catatan" maxlength="100" class="input" placeholder="Catatan racikan (maks. 100 karakter) · Less sugar, es sedikit" value="<?= esc($cart[0]['catatan'] ?? '') ?>">
         </div>
 
         <!-- Pilih Pembayaran -->
