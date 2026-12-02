@@ -6,6 +6,7 @@ use App\Controllers\BaseController;
 use App\Models\MenuModel;
 use App\Services\DbHelper;
 use App\Services\MockDataService;
+use App\Services\UiHelper;
 
 class KatalogController extends BaseController
 {
@@ -18,11 +19,12 @@ class KatalogController extends BaseController
             $rows  = (new MenuModel())->filterMenus(true, $kategori, $search);
             $menus = array_map(static function (array $m): array {
                 return [
-                    'id'       => (int) $m['menu_id'],
-                    'nama'     => $m['nama'],
-                    'kategori' => $m['kategori'],
-                    'harga'    => (int) $m['harga'],
-                    'aktif'    => DbHelper::toBool($m['aktif']),
+                    'id'        => (int) $m['menu_id'],
+                    'nama'      => $m['nama'],
+                    'kategori'  => $m['kategori'],
+                    'harga'     => (int) $m['harga'],
+                    'deskripsi' => (string) ($m['deskripsi'] ?? ''),
+                    'aktif'     => DbHelper::toBool($m['aktif']),
                 ];
             }, $rows);
         } else {
@@ -62,9 +64,72 @@ class KatalogController extends BaseController
         ]);
     }
 
+    public function detail(int $id)
+    {
+        $menu = null;
+
+        if (DbHelper::isReady()) {
+            $row = (new MenuModel())->find($id);
+            if ($row && DbHelper::toBool($row['aktif'])) {
+                $menu = [
+                    'id'        => (int) $row['menu_id'],
+                    'nama'      => $row['nama'],
+                    'kategori'  => $row['kategori'],
+                    'harga'     => (int) $row['harga'],
+                    'deskripsi' => (string) ($row['deskripsi'] ?? ''),
+                    'aktif'     => true,
+                ];
+            }
+        } else {
+            MockDataService::initSession();
+            foreach (MockDataService::getMenus() as $m) {
+                if ((int) $m['id'] === $id && $m['aktif']) {
+                    $menu = [
+                        'id'        => (int) $m['id'],
+                        'nama'      => $m['nama'],
+                        'kategori'  => $m['kategori'],
+                        'harga'     => (int) $m['harga'],
+                        'deskripsi' => (string) ($m['deskripsi'] ?? ''),
+                        'aktif'     => true,
+                    ];
+                    break;
+                }
+            }
+        }
+
+        if (! $menu) {
+            return redirect()->to('/pelanggan/katalog')->with('error', 'Menu tidak ditemukan atau sedang nonaktif.');
+        }
+
+        if (trim($menu['deskripsi']) === '') {
+            $menu['deskripsi'] = $menu['kategori'] === 'KOPI'
+                ? 'Racikan kopi segar pilihan Pojok UKM Tanjung Gading.'
+                : 'Minuman non-kopi segar pilihan Pojok UKM Tanjung Gading.';
+        }
+
+        $cart   = session()->get('mock_cart') ?? [];
+        $inCart = 0;
+        foreach ($cart as $item) {
+            if ((int) ($item['menu_id'] ?? 0) === $id) {
+                $inCart += (int) ($item['qty'] ?? 0);
+            }
+        }
+
+        return view('pelanggan/detail', [
+            'title'         => $menu['nama'] . ' — Pojok UKM Tanjung Gading',
+            'activeTab'     => 'beranda',
+            'hideBottomNav' => true,
+            'menu'          => $menu,
+            'inCart'        => $inCart,
+            'bahanUtama'    => UiHelper::bahanUtamaForMenu($menu['nama'], $menu['kategori']),
+        ]);
+    }
+
     public function addToCart()
     {
         $menuId    = (int) $this->request->getPost('menu_id');
+        $qty       = max(1, min(99, (int) ($this->request->getPost('qty') ?? 1)));
+        $action    = (string) $this->request->getPost('action');
         $foundMenu = null;
 
         if (DbHelper::isReady()) {
@@ -93,9 +158,9 @@ class KatalogController extends BaseController
         $cart    = session()->get('mock_cart') ?? [];
         $updated = false;
         foreach ($cart as &$item) {
-            if ($item['menu_id'] === $menuId) {
-                $item['qty']++;
-                $updated = true;
+            if ((int) ($item['menu_id'] ?? 0) === $menuId) {
+                $item['qty'] = min(99, (int) ($item['qty'] ?? 0) + $qty);
+                $updated     = true;
                 break;
             }
         }
@@ -106,14 +171,19 @@ class KatalogController extends BaseController
                 'menu_id' => $foundMenu['id'],
                 'nama'    => $foundMenu['nama'],
                 'harga'   => $foundMenu['harga'],
-                'qty'     => 1,
+                'qty'     => $qty,
                 'catatan' => '',
             ];
         }
 
         session()->set('mock_cart', $cart);
 
-        return redirect()->back()->with('success', $foundMenu['nama'] . ' ditambahkan ke keranjang.');
+        if ($action === 'buy_now') {
+            return redirect()->to('/pelanggan/checkout');
+        }
+
+        return redirect()->to('/pelanggan/menu/' . $foundMenu['id'])
+            ->with('success', $foundMenu['nama'] . ($qty > 1 ? ' (' . $qty . '×)' : '') . ' ditambahkan ke keranjang.');
     }
 
     public function updateCart()

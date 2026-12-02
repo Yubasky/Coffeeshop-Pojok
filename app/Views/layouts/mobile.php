@@ -12,19 +12,25 @@
 <body>
 <div class="mobile-wrapper">
     <div class="mobile-shell">
+        <?php
+        $topbarCartQty = 0;
+        foreach ((session()->get('mock_cart') ?? []) as $cItem) {
+            $topbarCartQty += (int) ($cItem['qty'] ?? 0);
+        }
+        ?>
         <header class="mobile-topbar">
-            <div class="brand-lockup">
+            <a href="<?= site_url('pelanggan/katalog') ?>" class="brand-lockup">
                 <img class="brand-logo" src="<?= base_url('assets/logo-pojok-ukm.png') ?>" alt="Logo Pojok UKM">
                 <div class="brand-title">POJOK UKM</div>
-            </div>
-            <div style="display:flex; align-items:center; gap:8px;">
-                <span style="font-size:12.5px; color:var(--text-muted); font-weight:500;">
-                    <?= esc($topbarRight ?? 'Tanjung Gading') ?>
-                </span>
-                <?php if (session()->has('user')): ?>
-                    <a href="<?= site_url('logout') ?>" class="btn btn-sm btn-danger-soft" style="padding:4px 10px; font-size:12px;">Keluar</a>
+            </a>
+            <a href="<?= site_url('pelanggan/checkout') ?>"
+               class="topbar-cart-btn <?= ($activeTopbar ?? '') === 'keranjang' ? 'active' : '' ?>"
+               aria-label="Keranjang belanja<?= $topbarCartQty > 0 ? ' (' . $topbarCartQty . ' item)' : '' ?>">
+                <?= \App\Services\UiHelper::iconSvg('cart') ?>
+                <?php if ($topbarCartQty > 0): ?>
+                    <span class="topbar-cart-badge"><?= $topbarCartQty > 99 ? '99+' : $topbarCartQty ?></span>
                 <?php endif; ?>
-            </div>
+            </a>
         </header>
 
         <main class="mobile-content">
@@ -40,21 +46,23 @@
 
         <?= $this->renderSection('stickyBar') ?>
 
-        <nav class="mobile-bottom-nav">
-            <?php $activeTab = $activeTab ?? 'beranda'; ?>
-            <a href="<?= site_url('pelanggan/katalog') ?>" class="mobile-nav-item <?= $activeTab === 'beranda' ? 'active' : '' ?>">
-                <?= \App\Services\UiHelper::iconSvg('home') ?>
-                <span>Beranda</span>
-            </a>
-            <a href="<?= site_url('pelanggan/status') ?>" class="mobile-nav-item <?= $activeTab === 'pesanan' ? 'active' : '' ?>">
-                <?= \App\Services\UiHelper::iconSvg('orders') ?>
-                <span>Pesanan</span>
-            </a>
-            <a href="<?= site_url(session()->has('user') ? 'pelanggan/akun' : 'login') ?>" class="mobile-nav-item <?= $activeTab === 'akun' ? 'active' : '' ?>">
-                <?= \App\Services\UiHelper::iconSvg('account') ?>
-                <span>Akun</span>
-            </a>
-        </nav>
+        <?php if (! ($hideBottomNav ?? false)): ?>
+            <nav class="mobile-bottom-nav">
+                <?php $activeTab = $activeTab ?? 'beranda'; ?>
+                <a href="<?= site_url('pelanggan/katalog') ?>" class="mobile-nav-item <?= $activeTab === 'beranda' ? 'active' : '' ?>">
+                    <?= \App\Services\UiHelper::iconSvg('home') ?>
+                    <span>Beranda</span>
+                </a>
+                <a href="<?= site_url('pelanggan/status') ?>" class="mobile-nav-item <?= $activeTab === 'pesanan' ? 'active' : '' ?>">
+                    <?= \App\Services\UiHelper::iconSvg('orders') ?>
+                    <span>Pesanan</span>
+                </a>
+                <a href="<?= site_url(session()->has('user') ? 'pelanggan/akun' : 'login') ?>" class="mobile-nav-item <?= $activeTab === 'akun' ? 'active' : '' ?>">
+                    <?= \App\Services\UiHelper::iconSvg('account') ?>
+                    <span>Akun</span>
+                </a>
+            </nav>
+        <?php endif; ?>
     </div>
 </div>
 </body>

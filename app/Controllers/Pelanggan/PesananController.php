@@ -47,12 +47,13 @@ class PesananController extends BaseController
         }
 
         return view('pelanggan/checkout', [
-            'title'       => 'Checkout — Pojok UKM Tanjung Gading',
-            'topbarRight' => 'Checkout',
-            'activeTab'   => 'pesanan',
-            'cart'        => $cart,
-            'totalQty'    => $totalQty,
-            'totalRp'     => $totalRp,
+            'title'        => 'Checkout — Pojok UKM Tanjung Gading',
+            'topbarRight'  => 'Checkout',
+            'activeTab'    => 'pesanan',
+            'activeTopbar' => 'keranjang',
+            'cart'         => $cart,
+            'totalQty'     => $totalQty,
+            'totalRp'      => $totalRp,
         ]);
     }
 

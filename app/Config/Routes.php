@@ -15,6 +15,7 @@ $routes->get('logout', 'AuthController::logout');
 // Pelanggan (FR-05 - FR-07)
 $routes->group('pelanggan', ['filter' => ['auth', 'role:PELANGGAN']], static function ($routes) {
     $routes->get('katalog', 'Pelanggan\KatalogController::index');
+    $routes->get('menu/(:num)', 'Pelanggan\KatalogController::detail/$1');
     $routes->post('keranjang/tambah', 'Pelanggan\KatalogController::addToCart');
     $routes->post('keranjang/update', 'Pelanggan\KatalogController::updateCart');
     $routes->get('checkout', 'Pelanggan\PesananController::checkout');
