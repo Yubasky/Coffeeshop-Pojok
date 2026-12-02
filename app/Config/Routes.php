@@ -10,6 +10,8 @@ $routes->get('login', 'AuthController::login');
 $routes->post('login', 'AuthController::attemptLogin');
 $routes->get('register', 'AuthController::register');
 $routes->post('register', 'AuthController::attemptRegister');
+$routes->get('lupa-password', 'AuthController::forgotPassword');
+$routes->post('lupa-password', 'AuthController::attemptForgotPassword');
 $routes->get('logout', 'AuthController::logout');
 
 // Media gambar menu (disajikan langsung dari database PostgreSQL)

@@ -204,6 +204,141 @@ class AuthController extends BaseController
             ->with('success', 'Pendaftaran berhasil! Selamat datang, ' . $newUser['nama'] . '.');
     }
 
+    public function forgotPassword()
+    {
+        if (! DbHelper::isReady()) {
+            MockDataService::initSession();
+        }
+
+        if (session()->has('user')) {
+            return $this->redirectByRole(session()->get('user')['role']);
+        }
+
+        if ($this->request->getGet('ulang') === '1') {
+            session()->remove('forgot_verified_user');
+            return redirect()->to('/lupa-password');
+        }
+
+        $verifiedUser = session()->get('forgot_verified_user');
+
+        return view('auth/forgot_password', [
+            'title'        => 'Lupa Password — Pojok UKM Tanjung Gading',
+            'topbarRight'  => 'Kembali ke Masuk',
+            'usingDb'      => DbHelper::isReady(),
+            'verifiedUser' => is_array($verifiedUser) ? $verifiedUser : null,
+        ]);
+    }
+
+    public function attemptForgotPassword()
+    {
+        $step = (string) $this->request->getPost('step');
+
+        // Tahap 1: Verifikasi username terlebih dahulu
+        if ($step !== 'reset') {
+            $username = trim((string) $this->request->getPost('username'));
+            if ($username === '') {
+                return redirect()->back()->withInput()
+                    ->with('error', 'Username wajib diisi.');
+            }
+
+            if (DbHelper::isReady()) {
+                $penggunaModel = new PenggunaModel();
+                $logModel      = new LogAktivitasModel();
+                $userRow       = $penggunaModel->findByUsernameInsensitive($username);
+
+                if (! $userRow) {
+                    return redirect()->back()->withInput()
+                        ->with('error', 'Username "' . $username . '" tidak ditemukan.');
+                }
+
+                if ($userRow['peran'] !== 'PELANGGAN') {
+                    $logModel->catat(
+                        (int) $userRow['pengguna_id'],
+                        'PERMINTAAN_RESET_PASSWORD',
+                        'pengguna',
+                        (int) $userRow['pengguna_id'],
+                        ['username' => $userRow['username'], 'peran' => $userRow['peran']],
+                        'Permintaan reset password akun staf oleh ' . $userRow['username']
+                    );
+
+                    return redirect()->back()->withInput()
+                        ->with('error', 'Akun staf/owner hanya dapat direset oleh Owner melalui menu Kelola Pengguna.');
+                }
+
+                session()->set('forgot_verified_user', [
+                    'id'       => (int) $userRow['pengguna_id'],
+                    'username' => $userRow['username'],
+                    'nama'     => $userRow['nama'],
+                ]);
+
+                return redirect()->to('/lupa-password')
+                    ->with('success', 'Username terverifikasi. Silakan masukkan password baru.');
+            }
+
+            MockDataService::initSession();
+            session()->set('forgot_verified_user', [
+                'id'       => 0,
+                'username' => strtolower($username),
+                'nama'     => $username,
+            ]);
+
+            return redirect()->to('/lupa-password')
+                ->with('success', 'Username terverifikasi. Silakan masukkan password baru.');
+        }
+
+        // Tahap 2: Simpan password baru setelah username terverifikasi
+        $verifiedUser = session()->get('forgot_verified_user');
+        if (! is_array($verifiedUser) || empty($verifiedUser['username'])) {
+            return redirect()->to('/lupa-password')
+                ->with('error', 'Silakan verifikasi username terlebih dahulu.');
+        }
+
+        $password   = (string) $this->request->getPost('password_baru');
+        $konfirmasi = (string) $this->request->getPost('konfirmasi_password');
+
+        if (strlen($password) < 8) {
+            return redirect()->to('/lupa-password')
+                ->with('error', 'Password baru minimal 8 karakter.');
+        }
+
+        if ($password !== $konfirmasi) {
+            return redirect()->to('/lupa-password')
+                ->with('error', 'Konfirmasi password baru tidak cocok.');
+        }
+
+        if (DbHelper::isReady()) {
+            $penggunaModel = new PenggunaModel();
+            $logModel      = new LogAktivitasModel();
+            $userId        = (int) ($verifiedUser['id'] ?? 0);
+
+            $penggunaModel->update($userId, [
+                'password_hash'    => password_hash($password, PASSWORD_BCRYPT),
+                'waktu_diperbarui' => date('Y-m-d H:i:sP'),
+            ]);
+
+            $logModel->catat(
+                $userId,
+                'RESET_PASSWORD_MANDIRI',
+                'pengguna',
+                $userId,
+                ['username' => $verifiedUser['username']],
+                'Pelanggan mereset password secara mandiri'
+            );
+        } else {
+            MockDataService::initSession();
+            MockDataService::addAudit(
+                ($verifiedUser['nama'] ?? 'Pelanggan') . ' / PELANGGAN',
+                'Reset Password Mandiri',
+                $verifiedUser['username']
+            );
+        }
+
+        session()->remove('forgot_verified_user');
+
+        return redirect()->to('/login')
+            ->with('success', 'Password berhasil diperbarui. Silakan masuk dengan password baru.');
+    }
+
     public function logout()
     {
         $user = session()->get('user');
