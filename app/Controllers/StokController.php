@@ -80,6 +80,25 @@ class StokController extends BaseController
 
     public function laporMenipis(int $id)
     {
+        $user   = session()->get('user');
+        $pelaku = ($user['nama'] ?? 'Rina') . ' (Petugas Shift)';
+
+        if (DbHelper::isReady()) {
+            $b = (new BahanBakuModel())->find($id);
+            if (! $b) {
+                return redirect()->back()->with('error', 'Bahan baku tidak ditemukan.');
+            }
+            (new \App\Models\LogAktivitasModel())->catat(
+                isset($user['id']) ? (int) $user['id'] : null,
+                'LAPOR_STOK_MENIPIS',
+                'bahan_baku',
+                $id,
+                ['nama' => $b['nama'], 'stok' => (float) $b['stok_terkini'], 'satuan' => $b['satuan']],
+                'Laporan stok menipis: ' . $b['nama'] . ' (' . $b['stok_terkini'] . ' ' . $b['satuan'] . ')'
+            );
+            return redirect()->to('/stok?mode=darurat')->with('success', 'Laporan stok "' . $b['nama'] . '" dicatat & dikirim ke Owner.');
+        }
+
         MockDataService::initSession();
         $bahan     = MockDataService::getBahan();
         $namaBahan = '';
@@ -98,8 +117,6 @@ class StokController extends BaseController
         unset($b);
         session()->set('mock_bahan', $bahan);
 
-        $user   = session()->get('user');
-        $pelaku = ($user['nama'] ?? 'Rina') . ' (Petugas Shift)';
         $mutasi = MockDataService::getMutasi();
         array_unshift($mutasi, [
             'waktu'      => date('d M · H.i') . ' WIB',
@@ -115,6 +132,38 @@ class StokController extends BaseController
 
     public function nonaktifkanMenuTerkait(int $id)
     {
+        $user   = session()->get('user');
+        $pelaku = ($user['nama'] ?? 'Rina') . ' (Petugas Shift)';
+
+        if (DbHelper::isReady()) {
+            $b = (new BahanBakuModel())->find($id);
+            if (! $b) {
+                return redirect()->back()->with('error', 'Bahan baku tidak ditemukan.');
+            }
+            $menuModel = new \App\Models\MenuModel();
+            $menus     = $menuModel->where('aktif', true)->findAll();
+            $kw        = self::keywordForBahan($b['nama']);
+            $offCount  = 0;
+            $now       = date('Y-m-d H:i:sP');
+            foreach ($menus as $m) {
+                $hay = strtolower($m['nama'] . ' ' . UiHelper::bahanUtamaForMenu($m['nama'], $m['kategori']));
+                if (str_contains($hay, $kw)) {
+                    $menuModel->update((int) $m['menu_id'], ['aktif' => 'false', 'waktu_diperbarui' => $now]);
+                    $offCount++;
+                }
+            }
+            (new \App\Models\LogAktivitasModel())->catat(
+                isset($user['id']) ? (int) $user['id'] : null,
+                'NONAKTIF_MENU_DARURAT',
+                'bahan_baku',
+                $id,
+                ['nama' => $b['nama'], 'menu_dinonaktifkan' => $offCount],
+                $offCount . ' menu terkait "' . $b['nama'] . '" dinonaktifkan saat darurat stok'
+            );
+            return redirect()->to('/stok?mode=darurat')
+                ->with('success', $offCount . ' menu terkait "' . $b['nama'] . '" dinonaktifkan di Katalog Pelanggan.');
+        }
+
         MockDataService::initSession();
         $bahan     = MockDataService::getBahan();
         $target    = null;
@@ -146,8 +195,6 @@ class StokController extends BaseController
         unset($m);
         session()->set('mock_menus', $menus);
 
-        $user   = session()->get('user');
-        $pelaku = ($user['nama'] ?? 'Rina') . ' (Petugas Shift)';
         MockDataService::addAudit($pelaku, 'NONAKTIF_MENU_DARURAT', $offCount . ' menu terkait "' . $target['nama'] . '" dinonaktifkan');
 
         return redirect()->to('/stok?mode=darurat')
@@ -156,12 +203,25 @@ class StokController extends BaseController
 
     public function opnameShift()
     {
-        MockDataService::initSession();
-        $tahap = (string) ($this->request->getPost('tahap') ?? 'awal');
-        $user  = session()->get('user');
+        $tahap  = (string) ($this->request->getPost('tahap') ?? 'awal');
+        $user   = session()->get('user');
         $pelaku = ($user['nama'] ?? 'Rina') . ' (Petugas Shift)';
-        $label = $tahap === 'tutup' ? 'OPNAME_TUTUP' : 'OPNAME_AWAL';
+        $label  = $tahap === 'tutup' ? 'OPNAME_TUTUP' : 'OPNAME_AWAL';
 
+        if (DbHelper::isReady()) {
+            (new \App\Models\LogAktivitasModel())->catat(
+                isset($user['id']) ? (int) $user['id'] : null,
+                $label . '_SHIFT',
+                'shift',
+                null,
+                ['tahap' => $tahap],
+                ($tahap === 'tutup' ? 'Stock Opname Tutup Shift' : 'Cek Stok Awal Shift') . ' oleh ' . $pelaku
+            );
+            return redirect()->to('/stok?mode=' . ($tahap === 'tutup' ? 'tutup' : 'awal'))
+                ->with('success', ($tahap === 'tutup' ? 'Stock Opname Tutup Shift' : 'Cek Stok Awal Shift') . ' berhasil dicatat untuk pantauan Owner.');
+        }
+
+        MockDataService::initSession();
         $mutasi = MockDataService::getMutasi();
         array_unshift($mutasi, [
             'waktu'      => date('d M · H.i') . ' WIB',
@@ -293,16 +353,19 @@ class StokController extends BaseController
 
         $bahan = array_map(static function (array $b): array {
             $stok    = (float) $b['stok_terkini'];
-            $minimum = $b['satuan'] === 'pcs' ? 100.0 : 500.0;
+            $minimum = $b['satuan'] === 'pcs' ? 100.0 : ($b['satuan'] === 'ml' ? 3000.0 : 1000.0);
             $status  = $stok <= ($minimum * 0.4) ? 'Kritis' : ($stok < $minimum ? 'Menipis' : 'Aman');
+            $kw      = self::keywordForBahan($b['nama']);
 
             return [
-                'id'      => (int) $b['bahan_baku_id'],
-                'nama'    => $b['nama'],
-                'stok'    => $stok,
-                'minimum' => $minimum,
-                'satuan'  => $b['satuan'],
-                'status'  => $status,
+                'id'           => (int) $b['bahan_baku_id'],
+                'nama'         => $b['nama'],
+                'stok'         => $stok,
+                'minimum'      => $minimum,
+                'satuan'       => $b['satuan'],
+                'status'       => $status,
+                'menu_terkait' => self::menuTerkaitForBahan($kw),
+                'keyword'      => $kw,
             ];
         }, $bahanRows);
 
@@ -319,5 +382,34 @@ class StokController extends BaseController
         }, $mutasiRows);
 
         return [$bahan, $mutasi];
+    }
+
+    public static function keywordForBahan(string $nama): string
+    {
+        $l = strtolower($nama);
+        if (str_contains($l, 'susu')) return 'susu';
+        if (str_contains($l, 'arabika')) return 'arabika';
+        if (str_contains($l, 'kopi') || str_contains($l, 'house blend')) return 'house blend';
+        if (str_contains($l, 'aren')) return 'aren';
+        if (str_contains($l, 'matcha')) return 'matcha';
+        if (str_contains($l, 'chocolate') || str_contains($l, 'cokelat')) return 'chocolate';
+        if (str_contains($l, 'cup')) return 'cup';
+        if (str_contains($l, 'teh')) return 'teh';
+        return $l;
+    }
+
+    public static function menuTerkaitForBahan(string $kw): string
+    {
+        return match ($kw) {
+            'susu'        => 'Kopi Susu, Cappuccino, Matcha',
+            'arabika'     => 'Americano, V60 Manual Brew',
+            'house blend' => 'Kopi Susu Gading, Aren, Latte',
+            'aren'        => 'Kopi Susu Aren, Klepon Latte',
+            'matcha'      => 'Matcha Latte',
+            'chocolate'   => 'Cokelat Susu, Mochaccino',
+            'cup'         => 'Semua Menu Take Away',
+            'teh'         => 'Thai Tea, Lemon Tea, Lychee Tea',
+            default       => 'Menu terkait',
+        };
     }
 }

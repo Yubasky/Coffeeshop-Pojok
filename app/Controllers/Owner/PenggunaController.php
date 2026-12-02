@@ -38,7 +38,8 @@ class PenggunaController extends BaseController
                     'tanggal'      => date('d M Y', strtotime((string) $rs['tanggal'])),
                     'staf'         => ($rs['nama_kasir_pembuka'] ?? '-') . ' / ' . ucfirst(strtolower((string) $rs['jenis_shift'])),
                     'masuk_keluar' => $jamBuka . '–' . $jamTutup,
-                    'jam_toko'     => ($rs['status'] ?? '') === 'AKTIF' ? 'Sedang berjalan' : 'Rp ' . number_format((int) ($rs['total_penjualan'] ?? 0), 0, ',', '.'),
+                    'jam_toko'     => '✓ Tercek',
+                    'opname_tutup' => ($rs['status'] ?? '') === 'AKTIF' ? 'Menunggu tutup' : 'Rp ' . number_format((int) ($rs['total_penjualan'] ?? 0), 0, ',', '.'),
                 ];
             }, $shiftRows);
 
