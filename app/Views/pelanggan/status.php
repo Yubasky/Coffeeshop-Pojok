@@ -21,40 +21,40 @@
     <div class="card" style="margin-bottom:14px;">
         <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
             <span style="font-weight:700;">Tracking pesanan</span>
-            <span style="font-size:12px; color:var(--text-muted);">Live · <?= esc($order['waktu']) ?></span>
+            <span class="badge badge-green">● Live · <?= esc($order['waktu']) ?></span>
         </div>
 
         <div style="display:grid; grid-template-columns:repeat(3, 1fr); gap:8px; margin-bottom:10px;">
             <?php
-            $step = $order['status_bar'];
+            $step    = $order['status_bar'];
             $isStep1 = $step === 'Menunggu';
             $isStep2 = $step === 'Diproses';
             $isStep3 = $step === 'Selesai';
             ?>
-            <div style="padding:8px; border-radius:8px; text-align:center; font-size:12px; font-weight:700;
-                        background:<?= $isStep1 ? 'var(--amber-bg)' : 'var(--surface-muted)' ?>;
-                        color:<?= $isStep1 ? 'var(--amber-text)' : 'var(--text-muted)' ?>;">
+            <div style="padding:9px 6px; border-radius:8px; text-align:center; font-size:12px; font-weight:700;
+                        background:<?= $isStep3 ? 'var(--green-bg)' : ($isStep1 ? 'var(--amber-bg)' : 'var(--surface-muted)') ?>;
+                        color:<?= $isStep3 ? 'var(--green-text)' : ($isStep1 ? 'var(--amber-text)' : 'var(--text-muted)') ?>;">
                 1 Menunggu
             </div>
-            <div style="padding:8px; border-radius:8px; text-align:center; font-size:12px; font-weight:700;
-                        background:<?= $isStep2 ? 'var(--amber-bg)' : 'var(--surface-muted)' ?>;
-                        color:<?= $isStep2 ? 'var(--amber-text)' : 'var(--text-muted)' ?>;">
+            <div style="padding:9px 6px; border-radius:8px; text-align:center; font-size:12px; font-weight:700;
+                        background:<?= $isStep3 ? 'var(--green-bg)' : ($isStep2 ? 'var(--amber-bg)' : 'var(--surface-muted)') ?>;
+                        color:<?= $isStep3 ? 'var(--green-text)' : ($isStep2 ? 'var(--amber-text)' : 'var(--text-muted)') ?>;">
                 2 Diproses
             </div>
-            <div style="padding:8px; border-radius:8px; text-align:center; font-size:12px; font-weight:700;
+            <div style="padding:9px 6px; border-radius:8px; text-align:center; font-size:12px; font-weight:700;
                         background:<?= $isStep3 ? 'var(--green-bg)' : 'var(--surface-muted)' ?>;
                         color:<?= $isStep3 ? 'var(--green-text)' : 'var(--text-muted)' ?>;">
                 3 Selesai
             </div>
         </div>
 
-        <div style="font-size:12.5px; color:var(--text-muted);">
+        <div style="font-size:12.5px; color:<?= $isStep3 ? 'var(--green-text)' : 'var(--text-muted)' ?>; font-weight:<?= $isStep3 ? '600' : '400' ?>;">
             <?php if ($order['status_bayar'] !== 'Lunas'): ?>
-                Menunggu verifikasi pembayaran oleh kasir.
+                Menunggu verifikasi pembayaran oleh petugas kasir.
             <?php elseif ($step === 'Menunggu'): ?>
-                Pembayaran lunas. Pesanan menunggu giliran diseduh barista.
+                Pembayaran lunas. Pesanan otomatis masuk ke antrean seduh petugas.
             <?php elseif ($step === 'Diproses'): ?>
-                Pesanan Anda sedang diracik oleh barista.
+                Pesanan Anda sedang diracik oleh petugas kedai.
             <?php else: ?>
                 Pesanan sudah selesai! Silakan ambil di meja pengambilan.
             <?php endif; ?>
@@ -62,7 +62,7 @@
     </div>
 
     <!-- Ringkasan Pesanan (Tanpa Ongkir / Alamat / Tombol Ganti-Batalkan sesuai SRS Final) -->
-    <div class="card">
+    <div class="card" style="margin-bottom:14px;">
         <div style="font-weight:700; margin-bottom:10px;">Ringkasan · <?= esc($order['layanan']) ?></div>
         <?php foreach ($order['items'] as $item): ?>
             <div style="display:flex; justify-content:space-between; font-size:13.5px; margin-bottom:6px;">
@@ -85,6 +85,18 @@
             <?= $order['status_bayar'] === 'Lunas' ? 'Pembayaran lunas · Struk tersedia di kasir.' : 'Struk tersedia setelah pembayaran lunas.' ?>
         </div>
     </div>
+
+    <div class="card" style="background:<?= $isStep3 ? 'var(--accent-soft)' : 'var(--surface-muted)' ?>; box-shadow:none; padding:12px 14px; margin-bottom:14px;">
+        <div style="font-weight:700; font-size:12.5px; color:<?= $isStep3 ? 'var(--accent-text)' : 'var(--text)' ?>; margin-bottom:2px;">
+            <?= $isStep3 ? 'Terima kasih sudah memesan!' : 'Perlu ubah atau batalkan pesanan?' ?>
+        </div>
+        <div style="font-size:12.5px; color:var(--text-muted);">
+            <?= $isStep3 ? 'Nikmati seduhan segar Pojok UKM Tanjung Gading. Pesan lagi kapan saja.' : 'Perubahan item atau pembatalan sebelum diproses dilakukan melalui petugas Kasir.' ?>
+        </div>
+    </div>
+
+    <a href="<?= site_url('pelanggan/katalog') ?>" class="btn <?= $isStep3 ? 'btn-primary' : '' ?> btn-block">
+        <?= $isStep3 ? 'Pesan Menu Lagi' : '← Kembali ke Katalog' ?>
+    </a>
 <?php endif; ?>
 <?= $this->endSection() ?>
-

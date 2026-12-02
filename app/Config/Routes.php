@@ -21,13 +21,15 @@ $routes->group('pelanggan', ['filter' => ['auth', 'role:PELANGGAN']], static fun
     $routes->post('checkout', 'Pelanggan\PesananController::store');
     $routes->get('status', 'Pelanggan\PesananController::status');
     $routes->get('status/(:segment)', 'Pelanggan\PesananController::status/$1');
+    $routes->get('akun', 'Pelanggan\PesananController::akun');
 });
 
-// Kasir (FR-08 - FR-10, FR-19)
-$routes->group('kasir', ['filter' => ['auth', 'role:KASIR']], static function ($routes) {
+// Workspace Staf Terpadu Double Job: Kasir + Barista (FR-08 - FR-13, FR-19)
+$routes->group('kasir', ['filter' => ['auth', 'role:KASIR,BARISTA']], static function ($routes) {
     $routes->get('pos', 'Kasir\PosController::index');
     $routes->post('pos/offline', 'Kasir\PosController::storeOffline');
     $routes->get('pembayaran/(:num)', 'Kasir\PembayaranController::detail/$1');
+    $routes->get('pembayaran/(:num)/struk', 'Kasir\PembayaranController::struk/$1');
     $routes->post('pembayaran/(:num)/bayar', 'Kasir\PembayaranController::bayar/$1');
     $routes->post('pembayaran/(:num)/kirim-barista', 'Kasir\PembayaranController::kirimBarista/$1');
     $routes->post('pembayaran/(:num)/update-pelanggan', 'Kasir\PembayaranController::updatePelanggan/$1');
@@ -36,19 +38,21 @@ $routes->group('kasir', ['filter' => ['auth', 'role:KASIR']], static function ($
     $routes->post('shift/toggle', 'Kasir\ShiftController::toggle');
 });
 
-// Barista (FR-11 - FR-13)
-$routes->group('barista', ['filter' => ['auth', 'role:BARISTA']], static function ($routes) {
+$routes->group('barista', ['filter' => ['auth', 'role:KASIR,BARISTA']], static function ($routes) {
     $routes->get('antrean', 'Barista\AntreanController::index');
     $routes->post('antrean/(:num)/mulai', 'Barista\AntreanController::mulai/$1');
     $routes->post('antrean/(:num)/selesai', 'Barista\AntreanController::selesai/$1');
 });
 
-// Stok Bahan Baku (Owner & Barista: FR-16 - FR-18)
-$routes->group('stok', ['filter' => ['auth', 'role:OWNER,BARISTA']], static function ($routes) {
+// Stok Bahan Baku (Owner & Petugas Shift Double Job: FR-16 - FR-18)
+$routes->group('stok', ['filter' => ['auth', 'role:OWNER,KASIR,BARISTA']], static function ($routes) {
     $routes->get('/', 'StokController::index');
     $routes->get('riwayat', 'StokController::riwayat');
     $routes->post('tambah', 'StokController::store');
     $routes->post('koreksi/(:num)', 'StokController::koreksi/$1');
+    $routes->post('lapor-menipis/(:num)', 'StokController::laporMenipis/$1');
+    $routes->post('nonaktifkan-menu/(:num)', 'StokController::nonaktifkanMenuTerkait/$1');
+    $routes->post('opname-shift', 'StokController::opnameShift');
 });
 
 // Owner (FR-04, FR-14, FR-15, FR-20 - FR-22)

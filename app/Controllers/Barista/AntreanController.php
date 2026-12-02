@@ -19,7 +19,8 @@ class AntreanController extends BaseController
         $diproses = array_values(array_filter($orders, static fn($o) => $o['status_bar'] === 'Diproses'));
 
         return view('barista/antrean', [
-            'title'    => 'Antrean Barista — Pojok UKM Tanjung Gading',
+            'title'    => 'Antrean Seduh — Pojok UKM Tanjung Gading',
+            'staffTab' => 'bar',
             'shift'    => MockDataService::getShift(),
             'menunggu' => $menunggu,
             'diproses' => $diproses,
@@ -41,7 +42,7 @@ class AntreanController extends BaseController
         unset($o);
         session()->set('mock_orders', $orders);
 
-        return redirect()->to('/barista/antrean')->with('success', 'Pesanan #' . $id . ' mulai diracik.');
+        return redirect()->to('/barista/antrean')->with('success', 'Pesanan #' . $id . ' mulai diseduh.');
     }
 
     public function selesai(int $id)
@@ -58,7 +59,10 @@ class AntreanController extends BaseController
         unset($o);
         session()->set('mock_orders', $orders);
 
-        return redirect()->to('/barista/antrean')->with('success', 'Pesanan #' . $id . ' selesai! Info telah dikirim ke Kasir.');
+        $user = session()->get('user');
+        MockDataService::addAudit(($user['nama'] ?? 'Staf') . ' (Staf Shift)', 'SELESAI_SEDUH', 'Order #' . $id . ' → status pelanggan otomatis diperbarui ke Selesai');
+
+        return redirect()->to('/barista/antrean')->with('success', 'Pesanan #' . $id . ' selesai! Status di HP Pelanggan otomatis diperbarui.');
     }
 }
 

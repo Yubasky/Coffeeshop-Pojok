@@ -4,7 +4,7 @@ namespace App\Services;
 
 /**
  * In-memory & session-backed mock data service for UI/UX demo
- * prior to PostgreSQL database integration.
+ * aligned with Double-Job (1 Staf/Shift), Remote Stock Alerts, and Figma Hi-Fi.
  */
 class MockDataService
 {
@@ -22,16 +22,17 @@ class MockDataService
                     'nama'    => 'Kopi Susu Gading',
                     'harga'   => 18000,
                     'qty'     => 2,
-                    'catatan' => 'Less sugar, tanpa es',
+                    'catatan' => 'Less sugar, es sedikit',
                 ],
             ]);
             $session->set('mock_shift', [
-                'aktif'       => true,
-                'jenis'       => 'PAGI',
-                'jam'         => '08.00–15.00 WIB',
-                'kasir'       => 'Rina',
-                'barista'     => 'Adi',
-                'waktu_buka'  => '08.00 WIB',
+                'aktif'          => true,
+                'jenis'          => 'PAGI',
+                'jam'            => '08.00–15.00 WIB',
+                'kasir'          => 'Rina',
+                'barista'        => 'Rina (Double Job)',
+                'waktu_buka'     => '08.00 WIB',
+                'stok_awal_cek'  => true,
             ]);
             $session->set('mock_bahan', self::defaultBahan());
             $session->set('mock_mutasi', self::defaultMutasi());
@@ -45,8 +46,9 @@ class MockDataService
     {
         return [
             'pelanggan' => ['id' => 1, 'nama' => 'Ayu Lestari', 'username' => 'ayu.pelanggan', 'role' => 'PELANGGAN'],
+            'staf'      => ['id' => 2, 'nama' => 'Rina', 'username' => 'rina.staf', 'role' => 'KASIR'],
             'kasir'     => ['id' => 2, 'nama' => 'Rina', 'username' => 'rina.kasir', 'role' => 'KASIR'],
-            'barista'   => ['id' => 3, 'nama' => 'Adi', 'username' => 'adi.barista', 'role' => 'BARISTA'],
+            'barista'   => ['id' => 3, 'nama' => 'Budi', 'username' => 'budi.staf', 'role' => 'BARISTA'],
             'owner'     => ['id' => 4, 'nama' => 'Maya', 'username' => 'maya.owner', 'role' => 'OWNER'],
         ];
     }
@@ -119,11 +121,29 @@ class MockDataService
     }
 
     /**
-     * 22 Varian Menu (13 KOPI, 9 NON_KOPI) sesuai target Seeder SRS
+     * Ringkasan bahan yang berstatus Kritis atau Menipis untuk banner alert Owner & topbar Staf.
+     */
+    public static function getAlertBahan(): array
+    {
+        $bahan = self::getBahan();
+        return array_values(array_filter($bahan, static fn($b) => in_array($b['status'] ?? '', ['Kritis', 'Menipis'], true)));
+    }
+
+    /**
+     * Hitung jumlah pesanan aktif di Antrean Seduh untuk badge topbar Staf.
+     */
+    public static function getBarQueueCount(): int
+    {
+        $orders = self::getOrders();
+        return count(array_filter($orders, static fn($o) => ($o['status_bayar'] ?? '') === 'Lunas' && ! empty($o['dikirim_barista']) && in_array($o['status_bar'] ?? '', ['Menunggu', 'Diproses'], true)));
+    }
+
+    /**
+     * 22 Varian Menu (13 KOPI, 9 NON_KOPI) dengan relasi bahan utama.
      */
     private static function defaultMenus(): array
     {
-        return [
+        $raw = [
             // 13 KOPI
             ['id' => 1,  'nama' => 'Kopi Susu Gading',     'kategori' => 'KOPI',     'harga' => 18000, 'aktif' => true],
             ['id' => 2,  'nama' => 'Americano',            'kategori' => 'KOPI',     'harga' => 15000, 'aktif' => true],
@@ -149,6 +169,11 @@ class MockDataService
             ['id' => 21, 'nama' => 'Klepon Latte',         'kategori' => 'NON_KOPI', 'harga' => 21000, 'aktif' => true],
             ['id' => 22, 'nama' => 'Susu Segar Pandan',    'kategori' => 'NON_KOPI', 'harga' => 16000, 'aktif' => true],
         ];
+
+        return array_map(static function (array $m): array {
+            $m['bahan_utama'] = UiHelper::bahanUtamaForMenu($m['nama'], $m['kategori']);
+            return $m;
+        }, $raw);
     }
 
     private static function defaultOrders(): array
@@ -160,7 +185,7 @@ class MockDataService
                 'nomor_pendek'     => '#0001',
                 'pelanggan'        => 'Ayu',
                 'kanal'            => 'Online',
-                'layanan'          => 'Take Away',
+                'layanan'          => 'Minum di Tempat',
                 'status_bayar'     => 'Belum Dibayar',
                 'metode'           => 'QRIS',
                 'status_bar'       => 'Menunggu',
@@ -168,7 +193,7 @@ class MockDataService
                 'waktu'            => '09.41 WIB',
                 'durasi'           => '00:00',
                 'total'            => 36000,
-                'catatan'          => 'Less sugar, tanpa es',
+                'catatan'          => 'Less sugar, es sedikit',
                 'items'            => [
                     ['nama' => 'Kopi Susu Gading', 'qty' => 2, 'harga' => 18000],
                 ],
@@ -237,47 +262,48 @@ class MockDataService
     private static function defaultBahan(): array
     {
         return [
-            ['id' => 1, 'nama' => 'Kopi',  'stok' => 1200, 'minimum' => 2000, 'satuan' => 'g',     'status' => 'Menipis'],
-            ['id' => 2, 'nama' => 'Cup',   'stok' => 48,   'minimum' => 50,   'satuan' => 'pcs',   'status' => 'Menipis'],
-            ['id' => 3, 'nama' => 'Pipet', 'stok' => 120,  'minimum' => 50,   'satuan' => 'pcs',   'status' => 'Aman'],
-            ['id' => 4, 'nama' => 'Air',   'stok' => 19,   'minimum' => 10,   'satuan' => 'liter', 'status' => 'Aman'],
-            ['id' => 5, 'nama' => 'Susu',  'stok' => 1,    'minimum' => 3,    'satuan' => 'liter', 'status' => 'Kritis'],
-            ['id' => 6, 'nama' => 'Sirup', 'stok' => 2.4,  'minimum' => 1,    'satuan' => 'liter', 'status' => 'Aman'],
+            ['id' => 1, 'nama' => 'Susu UHT Full Cream',        'stok' => 1200, 'minimum' => 3000, 'satuan' => 'ml',   'status' => 'Kritis',  'menu_terkait' => 'Kopi Susu, Cappuccino, Matcha', 'keyword' => 'Susu'],
+            ['id' => 2, 'nama' => 'Cup Plastik 16oz & Tutup',   'stok' => 45,   'minimum' => 60,   'satuan' => 'pcs',  'status' => 'Menipis', 'menu_terkait' => 'Semua Menu Take Away',          'keyword' => 'Cup'],
+            ['id' => 3, 'nama' => 'Biji Kopi House Blend Pojok','stok' => 5000, 'minimum' => 1500, 'satuan' => 'gram', 'status' => 'Aman',    'menu_terkait' => 'Kopi Susu Gading, Aren',        'keyword' => 'Kopi'],
+            ['id' => 4, 'nama' => 'Biji Kopi Arabika Gayo',     'stok' => 2500, 'minimum' => 1000, 'satuan' => 'gram', 'status' => 'Aman',    'menu_terkait' => 'Americano, V60 Manual Brew',    'keyword' => 'Americano'],
+            ['id' => 5, 'nama' => 'Gula Aren Cair',             'stok' => 4000, 'minimum' => 1000, 'satuan' => 'ml',   'status' => 'Aman',    'menu_terkait' => 'Kopi Susu Aren, Klepon Latte',  'keyword' => 'Aren'],
+            ['id' => 6, 'nama' => 'Bubuk Matcha Uji',           'stok' => 1200, 'minimum' => 400,  'satuan' => 'gram', 'status' => 'Aman',    'menu_terkait' => 'Matcha Latte',                  'keyword' => 'Matcha'],
         ];
     }
 
     private static function defaultMutasi(): array
     {
         return [
-            ['waktu' => '19 Nov · 09.34 WIB', 'keterangan' => 'Susu −150 ml', 'sumber' => '#0004 · Lunas', 'pelaku' => 'Rina'],
-            ['waktu' => '19 Nov · 08.10 WIB', 'keterangan' => 'Kopi +2.000 g', 'sumber' => 'Pembelian bahan', 'pelaku' => 'Maya'],
-            ['waktu' => '18 Nov · 16.20 WIB', 'keterangan' => 'Cup +100 pcs', 'sumber' => 'STOK_AWAL / Restock', 'pelaku' => 'Maya'],
+            ['waktu' => '19 Nov · 09.38 WIB', 'keterangan' => 'Susu UHT Full Cream dilaporkan Kritis (1.200 ml)', 'sumber' => 'LAPOR_DARURAT',        'pelaku' => 'Rina (Petugas Shift)'],
+            ['waktu' => '19 Nov · 08.02 WIB', 'keterangan' => 'Cek Stok Awal Shift Pagi Terverifikasi',         'sumber' => 'OPNAME_AWAL',          'pelaku' => 'Rina (Petugas Shift)'],
+            ['waktu' => '18 Nov · 20.15 WIB', 'keterangan' => 'Biji Kopi Arabika Gayo +2.000 gram',             'sumber' => 'STOK_MASUK (Belanja)', 'pelaku' => 'Maya (Owner)'],
         ];
     }
 
     private static function defaultStaff(): array
     {
         return [
-            ['id' => 1, 'nama' => 'Rina', 'username' => 'rina.kasir',  'role' => 'Kasir',   'shift' => 'Shift Pagi', 'aktif' => true],
-            ['id' => 2, 'nama' => 'Adi',  'username' => 'adi.barista', 'role' => 'Barista', 'shift' => 'Shift Pagi', 'aktif' => true],
-            ['id' => 3, 'nama' => 'Budi', 'username' => 'budi.kasir',  'role' => 'Kasir',   'shift' => 'Shift Sore', 'aktif' => true],
+            ['id' => 1, 'nama' => 'Rina', 'username' => 'rina.staf',  'role' => 'Staf Shift (Kasir + Barista)', 'shift' => 'Shift Pagi', 'aktif' => true],
+            ['id' => 2, 'nama' => 'Budi', 'username' => 'budi.staf',  'role' => 'Staf Shift (Kasir + Barista)', 'shift' => 'Shift Sore', 'aktif' => true],
+            ['id' => 3, 'nama' => 'Maya', 'username' => 'maya.owner', 'role' => 'Owner (Pantau Jarak Jauh)',    'shift' => 'Jarak Jauh', 'aktif' => true],
         ];
     }
 
     private static function defaultRiwayatShift(): array
     {
         return [
-            ['tanggal' => '19 Nov 2026', 'staf' => 'Rina / Pagi', 'masuk_keluar' => '08.00–Aktif', 'jam_toko' => '08.00–Belum tutup'],
-            ['tanggal' => '18 Nov 2026', 'staf' => 'Budi / Sore', 'masuk_keluar' => '15.00–22.05', 'jam_toko' => '08.00–22.00'],
+            ['tanggal' => '19 Nov 2026', 'staf' => 'Rina / Shift Pagi', 'masuk_keluar' => '08.00–Aktif', 'jam_toko' => '✓ Tercek (08.02)', 'opname_tutup' => 'Menunggu 15.00'],
+            ['tanggal' => '18 Nov 2026', 'staf' => 'Budi / Shift Sore', 'masuk_keluar' => '15.00–22.05', 'jam_toko' => '✓ Tercek (15.03)', 'opname_tutup' => '✓ Terkunci (22.03)'],
         ];
     }
 
     private static function defaultAudit(): array
     {
         return [
-            ['waktu' => '19 Nov · 08.10', 'pelaku' => 'Maya / Owner', 'aktivitas' => 'Tambah stok kopi', 'objek' => '+2.000 g'],
-            ['waktu' => '19 Nov · 07.55', 'pelaku' => 'Maya / Owner', 'aktivitas' => 'Ubah akun staf',   'objek' => 'rina.kasir / Role Kasir'],
+            ['waktu' => '19 Nov · 09.40', 'pelaku' => 'Rina (Staf Shift)', 'aktivitas' => 'KONFIRMASI_BAYAR',  'objek' => 'pesanan#0002 (Lunas QRIS → Antrean Seduh)'],
+            ['waktu' => '19 Nov · 09.38', 'pelaku' => 'Rina (Staf Shift)', 'aktivitas' => 'LAPOR_STOK_KRITIS', 'objek' => 'Susu UHT 1.200 ml → Alert dikirim ke Owner'],
+            ['waktu' => '19 Nov · 08.02', 'pelaku' => 'Rina (Staf Shift)', 'aktivitas' => 'OPNAME_AWAL_SHIFT', 'objek' => 'Buka Shift Pagi & cek stok awal'],
+            ['waktu' => '18 Nov · 20.15', 'pelaku' => 'Maya (Owner)',      'aktivitas' => 'STOK_MASUK',        'objek' => 'Restock Biji Kopi Arabika +2.000 gram'],
         ];
     }
 }
-

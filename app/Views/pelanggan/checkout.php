@@ -46,7 +46,7 @@
         <input type="hidden" name="menu_id" id="upd-menu-id" value="">
 
         <div class="form-group">
-            <input type="text" name="catatan" class="input" placeholder="Catatan racikan · Less sugar, tanpa es" value="<?= esc($cart[0]['catatan'] ?? '') ?>">
+            <input type="text" name="catatan" class="input" placeholder="Catatan racikan · Less sugar, es sedikit" value="<?= esc($cart[0]['catatan'] ?? '') ?>">
         </div>
 
         <!-- Pilih Pembayaran -->
@@ -58,26 +58,27 @@
         </div>
 
         <div class="card" style="display:flex; gap:12px; align-items:center; margin-bottom:14px;">
-            <div style="width:58px; height:58px; background:var(--surface-muted); border-radius:10px; display:flex; align-items:center; justify-content:center; font-weight:700; font-size:12px; color:var(--text-muted); flex-shrink:0;">
-                QRIS
+            <div style="width:58px; height:58px; background:var(--surface-muted); border-radius:10px; display:flex; align-items:center; justify-content:center; flex-shrink:0;">
+                <?= \App\Services\UiHelper::iconSvg('qris') ?>
             </div>
             <div style="font-size:12.5px; color:var(--text-muted);">
-                <div style="font-weight:700; color:var(--text); margin-bottom:2px;">Scan QRIS toko</div>
-                Bayar sesuai total. Diverifikasi kasir.<br>
-                Tunai: bayar saat tiba di kasir.
+                <div id="pay-guide-title" style="font-weight:700; color:var(--text); margin-bottom:2px;">Scan QRIS toko</div>
+                <span id="pay-guide-desc">Bayar sesuai total Rp <?= number_format($totalRp, 0, ',', '.') ?>. Akan diverifikasi oleh kasir.</span>
             </div>
         </div>
 
-        <div style="display:flex; justify-content:space-between; font-size:13px; color:var(--text-muted); margin-bottom:6px;">
-            <span>Subtotal · <?= esc($totalQty) ?> cup</span>
-            <span>Rp <?= number_format($totalRp, 0, ',', '.') ?></span>
-        </div>
-        <div style="display:flex; justify-content:space-between; font-size:17px; font-weight:800; margin-bottom:16px;">
-            <span>Total bayar</span>
-            <span>Rp <?= number_format($totalRp, 0, ',', '.') ?></span>
+        <div class="card" style="margin-bottom:14px; padding:14px;">
+            <div style="display:flex; justify-content:space-between; font-size:13px; color:var(--text-muted); margin-bottom:6px;">
+                <span>Subtotal · <?= esc($totalQty) ?> cup</span>
+                <span>Rp <?= number_format($totalRp, 0, ',', '.') ?></span>
+            </div>
+            <div style="display:flex; justify-content:space-between; align-items:center; font-size:16px; font-weight:800;">
+                <span>Total bayar</span>
+                <span style="font-size:18px; color:var(--accent);">Rp <?= number_format($totalRp, 0, ',', '.') ?></span>
+            </div>
         </div>
 
-        <button type="submit" class="btn btn-primary btn-block">Bayar Rp <?= number_format($totalRp, 0, ',', '.') ?></button>
+        <button type="submit" id="btn-submit-bayar" class="btn btn-primary btn-block">Bayar Rp <?= number_format($totalRp, 0, ',', '.') ?></button>
     </form>
 
     <script>
@@ -93,9 +94,19 @@
         });
         btn.classList.add('active');
         btn.textContent = btn.textContent.replace('○', '●');
-        document.getElementById('input-metode').value = btn.dataset.val;
+        const metode = btn.dataset.val;
+        document.getElementById('input-metode').value = metode;
+        const totalTxt = 'Rp <?= number_format($totalRp, 0, ',', '.') ?>';
+        if (metode === 'Tunai') {
+            document.getElementById('pay-guide-title').textContent = 'Bayar tunai di meja kasir';
+            document.getElementById('pay-guide-desc').textContent = 'Tunjukkan kode pesanan Anda ke petugas kasir setelah menekan tombol bayar.';
+            document.getElementById('btn-submit-bayar').textContent = 'Pesan & Bayar di Kasir (' + totalTxt + ')';
+        } else {
+            document.getElementById('pay-guide-title').textContent = 'Scan QRIS toko';
+            document.getElementById('pay-guide-desc').textContent = 'Bayar sesuai total ' + totalTxt + '. Akan diverifikasi oleh kasir.';
+            document.getElementById('btn-submit-bayar').textContent = 'Bayar ' + totalTxt;
+        }
     }
     </script>
 <?php endif; ?>
 <?= $this->endSection() ?>
-

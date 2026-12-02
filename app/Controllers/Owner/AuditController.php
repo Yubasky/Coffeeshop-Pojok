@@ -37,6 +37,10 @@ class AuditController extends BaseController
         } else {
             MockDataService::initSession();
             foreach (MockDataService::getAudit() as $a) {
+                $akt = strtoupper((string) ($a['aktivitas'] ?? ''));
+                if ($jenisAksi !== 'SEMUA' && ! str_contains($akt, str_replace('_', ' ', $jenisAksi)) && ! str_contains($akt, $jenisAksi)) {
+                    continue;
+                }
                 $logs[] = [
                     'waktu'      => $a['waktu'],
                     'pelaku'     => $a['pelaku'],

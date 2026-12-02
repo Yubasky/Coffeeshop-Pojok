@@ -14,10 +14,11 @@ class LaporanController extends BaseController
         $periode = (string) ($this->request->getGet('periode') ?? 'Harian');
 
         return view('owner/dashboard', [
-            'title'     => 'Dashboard Pemasukan — Owner Pojok UKM',
-            'activeNav' => 'dashboard',
-            'periode'   => $periode,
+            'title'        => 'Dashboard Pemasukan — Owner Pojok UKM',
+            'activeNav'    => 'dashboard',
+            'periode'      => $periode,
+            'alertBahan'   => MockDataService::getAlertBahan(),
+            'riwayatShift' => MockDataService::getRiwayatShift(),
         ]);
     }
 }
-

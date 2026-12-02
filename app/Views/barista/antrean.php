@@ -1,25 +1,29 @@
 <?= $this->extend('layouts/staff') ?>
 
-<?php $this->setData(['staffSubtitle' => 'Barista · ' . ($shift['barista'] ?? 'Adi') . ' / Shift ' . ucfirst(strtolower($shift['jenis'] ?? 'Pagi')) . ' · 19 Nov 2026']); ?>
+<?php
+$this->setData([
+    'staffTab'      => 'bar',
+    'staffSubtitle' => 'Petugas Shift · ' . ($shift['kasir'] ?? 'Rina') . ' (Kasir & Barista) · 19 Nov 2026',
+]);
+?>
 
 <?= $this->section('topbarActions') ?>
-<a href="<?= site_url('stok') ?>" class="btn btn-sm">Stok Bahan Baku</a>
-<span class="badge badge-green">Sinkron real-time</span>
-<span class="badge badge-green">Toko buka</span>
+<span class="badge badge-green">● Sinkron real-time</span>
+<a href="<?= site_url('stok?mode=darurat') ?>" class="btn btn-sm btn-danger-soft">⚠ Bahan Habis Mendadak?</a>
 <?= $this->endSection() ?>
 
 <?= $this->section('content') ?>
 <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:4px;">
-    <h1 style="font-size:24px; font-weight:800; margin:0;">Antrean kopi</h1>
-    <span style="font-size:12.5px; color:var(--text-muted);">Terakhir diperbarui 09.41 WIB</span>
+    <h1 style="font-size:24px; font-weight:800; margin:0;">Antrean seduh (Bar Display)</h1>
+    <span style="font-size:12.5px; color:var(--text-muted);">Terakhir diperbarui <?= date('H.i') ?> WIB</span>
 </div>
-<p style="color:var(--text-muted); margin:0 0 18px;">Hanya pesanan lunas yang telah dikirim oleh kasir. Urutan terlama diprioritaskan.</p>
+<p style="color:var(--text-muted); margin:0 0 18px;">Pesanan lunas langsung tampil di sini. Klik <strong>Selesai</strong> otomatis memperbarui status di HP Pelanggan.</p>
 
 <div class="two-col-grid">
     <!-- Kolom Menunggu -->
     <div class="card" style="padding:18px;">
         <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:14px;">
-            <h2 style="font-size:17px; font-weight:800; margin:0;">Menunggu</h2>
+            <h2 style="font-size:17px; font-weight:800; margin:0;">Menunggu Seduh</h2>
             <span class="badge badge-amber"><?= count($menunggu) ?> pesanan</span>
         </div>
 
@@ -28,7 +32,7 @@
         <?php else: ?>
             <div style="display:flex; flex-direction:column; gap:12px;">
                 <?php foreach ($menunggu as $o): ?>
-                    <div class="card" style="padding:14px;">
+                    <div class="card" style="padding:14px; box-shadow:none;">
                         <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
                             <span style="font-weight:800;"><?= esc($o['nomor_pendek']) ?> · <?= esc($o['pelanggan']) ?></span>
                             <span class="badge badge-gray"><?= esc($o['layanan']) ?></span>
@@ -40,12 +44,12 @@
                             <div class="alert alert-amber" style="margin-bottom:10px;"><?= esc($o['catatan']) ?></div>
                         <?php endif; ?>
                         <div style="display:flex; justify-content:space-between; font-size:12.5px; color:var(--text-muted); margin-bottom:10px;">
-                            <span>Diterima dari kasir</span>
+                            <span>Otomatis dari konfirmasi bayar</span>
                             <span><?= esc($o['waktu']) ?></span>
                         </div>
                         <form action="<?= site_url('barista/antrean/' . $o['id'] . '/mulai') ?>" method="post">
                             <?= csrf_field() ?>
-                            <button type="submit" class="btn btn-primary btn-block">Buat Kopi</button>
+                            <button type="submit" class="btn btn-primary btn-block">Mulai Seduh</button>
                         </form>
                     </div>
                 <?php endforeach; ?>
@@ -56,8 +60,8 @@
     <!-- Kolom Diproses -->
     <div class="card" style="padding:18px;">
         <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:14px;">
-            <h2 style="font-size:17px; font-weight:800; margin:0;">Diproses</h2>
-            <span class="badge badge-amber"><?= count($diproses) ?> pesanan</span>
+            <h2 style="font-size:17px; font-weight:800; margin:0;">Sedang Diseduh</h2>
+            <span class="badge badge-orange"><?= count($diproses) ?> pesanan</span>
         </div>
 
         <?php if (empty($diproses)): ?>
@@ -65,7 +69,7 @@
         <?php else: ?>
             <div style="display:flex; flex-direction:column; gap:12px;">
                 <?php foreach ($diproses as $o): ?>
-                    <div class="card" style="padding:14px;">
+                    <div class="card" style="padding:14px; box-shadow:none;">
                         <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
                             <span style="font-weight:800;"><?= esc($o['nomor_pendek']) ?> · <?= esc($o['pelanggan']) ?></span>
                             <span class="badge badge-gray"><?= esc($o['layanan']) ?></span>
@@ -77,12 +81,12 @@
                             <div class="alert alert-amber" style="margin-bottom:10px;"><?= esc($o['catatan']) ?></div>
                         <?php endif; ?>
                         <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
-                            <span style="font-size:12.5px; color:var(--text-muted);">Durasi pengerjaan</span>
-                            <span style="font-size:18px; font-weight:800;"><?= esc($o['durasi']) ?></span>
+                            <span style="font-size:12.5px; color:var(--text-muted);">Durasi racik</span>
+                            <span style="font-size:18px; font-weight:800; color:var(--accent);"><?= esc($o['durasi']) ?></span>
                         </div>
                         <form action="<?= site_url('barista/antrean/' . $o['id'] . '/selesai') ?>" method="post">
                             <?= csrf_field() ?>
-                            <button type="submit" class="btn btn-primary btn-block">Selesai &amp; Info ke Kasir</button>
+                            <button type="submit" class="btn btn-accent btn-block">✓ Selesai &amp; Panggil Pelanggan</button>
                         </form>
                     </div>
                 <?php endforeach; ?>
@@ -90,10 +94,9 @@
         <?php endif; ?>
 
         <div class="alert alert-success" style="margin-top:14px; margin-bottom:0;">
-            <strong>Selesai → diterima kasir</strong><br>
-            Kasir memberi kabar kepada pelanggan. Status pelanggan diperbarui setelah konfirmasi.
+            <strong>1-Klik Update Status Pelanggan</strong><br>
+            Menekan tombol di atas langsung memperbarui layar Status Pesanan di HP Pelanggan menjadi <strong>3 Selesai</strong> tanpa perlu kembali ke menu POS.
         </div>
     </div>
 </div>
 <?= $this->endSection() ?>
-

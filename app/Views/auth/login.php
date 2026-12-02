@@ -18,7 +18,7 @@ $defaultPass = $isDbActive ? 'Pojok123!' : 'password123';
 
 <!-- Form Masuk -->
 <div id="panel-masuk" style="display:<?= ($mode ?? 'login') === 'login' ? 'block' : 'none' ?>;">
-    <form action="<?= site_url('login') ?>" method="post" class="card" style="margin-bottom:18px;">
+    <form action="<?= site_url('login') ?>" method="post" class="card" style="margin-bottom:16px;">
         <?= csrf_field() ?>
         <div class="form-group">
             <label class="form-label" for="login-username">Username</label>
@@ -30,12 +30,11 @@ $defaultPass = $isDbActive ? 'Pojok123!' : 'password123';
         </div>
 
         <div class="form-group">
-            <label class="form-label"><?= $isDbActive ? 'Pilih Akun Uji (PostgreSQL Seeder)' : 'Pilih Peran (Demo Tanpa DB)' ?></label>
+            <label class="form-label"><?= $isDbActive ? 'Pilih Akun Uji (PostgreSQL Seeder)' : 'Pilih Peran' ?></label>
             <input type="hidden" name="role" id="selected-role" value="pelanggan">
             <div class="pill-group">
                 <button type="button" class="pill role-pill active" data-role="pelanggan" data-user="<?= $isDbActive ? 'dewi_l' : 'ayu.pelanggan' ?>" onclick="selectRole(this)">Pelanggan</button>
-                <button type="button" class="pill role-pill" data-role="kasir" data-user="<?= $isDbActive ? 'kasir_siti' : 'rina.kasir' ?>" onclick="selectRole(this)">Kasir</button>
-                <button type="button" class="pill role-pill" data-role="barista" data-user="<?= $isDbActive ? 'barista_andi' : 'adi.barista' ?>" onclick="selectRole(this)">Barista</button>
+                <button type="button" class="pill role-pill" data-role="staf" data-user="<?= $isDbActive ? 'kasir_siti' : 'rina.staf' ?>" onclick="selectRole(this)">Staf (Kasir &amp; Barista)</button>
                 <button type="button" class="pill role-pill" data-role="owner" data-user="<?= $isDbActive ? 'owner_budi' : 'maya.owner' ?>" onclick="selectRole(this)">Owner</button>
             </div>
         </div>
@@ -64,13 +63,16 @@ $defaultPass = $isDbActive ? 'Pojok123!' : 'password123';
             <label class="form-label" for="reg-pass">Password baru</label>
             <input type="password" id="reg-pass" name="password" class="input" placeholder="min. 8 karakter" minlength="8" required>
         </div>
-        <button type="submit" class="btn btn-primary btn-block">Daftar sebagai pelanggan</button>
+        <button type="submit" class="btn btn-accent btn-block">Daftar sebagai pelanggan</button>
     </form>
 </div>
 
-<p style="font-size:12.5px; color:var(--text-muted); margin-top:8px;">
-    Akun staf dibuat dan dikelola oleh Owner.
-</p>
+<div class="card" style="background:var(--surface-muted); box-shadow:none; padding:12px 14px;">
+    <div style="font-weight:700; font-size:12px; margin-bottom:2px;">Info Akun Staf</div>
+    <div style="font-size:12.5px; color:var(--text-muted);">
+        1 petugas per shift merangkap Kasir &amp; Barista (akun dikelola Owner).
+    </div>
+</div>
 
 <script>
 function switchAuthTab(tab) {

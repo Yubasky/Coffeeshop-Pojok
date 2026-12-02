@@ -105,15 +105,20 @@ class MenuController extends BaseController
         }
 
         MockDataService::initSession();
-        $menus = MockDataService::getMenus();
-        $newId = count($menus) + 1;
+        $menus      = MockDataService::getMenus();
+        $newId      = count($menus) + 1;
+        $bahanUtama = trim((string) $this->request->getPost('bahan_utama'));
+        if ($bahanUtama === '') {
+            $bahanUtama = \App\Services\UiHelper::bahanUtamaForMenu($nama, $katValid);
+        }
 
         array_unshift($menus, [
-            'id'       => $newId,
-            'nama'     => $nama,
-            'kategori' => $katValid,
-            'harga'    => $harga,
-            'aktif'    => true,
+            'id'          => $newId,
+            'nama'        => $nama,
+            'kategori'    => $katValid,
+            'harga'       => $harga,
+            'aktif'       => true,
+            'bahan_utama' => $bahanUtama,
         ]);
 
         session()->set('mock_menus', $menus);

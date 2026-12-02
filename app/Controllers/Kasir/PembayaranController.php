@@ -17,9 +17,10 @@ class PembayaranController extends BaseController
         }
 
         return view('kasir/pembayaran', [
-            'title' => 'Bayar & Koordinasi — Pojok UKM Tanjung Gading',
-            'shift' => MockDataService::getShift(),
-            'order' => $order,
+            'title'    => 'Verifikasi Bayar & Struk — Pojok UKM Tanjung Gading',
+            'staffTab' => 'pos',
+            'shift'    => MockDataService::getShift(),
+            'order'    => $order,
         ]);
     }
 
@@ -31,8 +32,9 @@ class PembayaranController extends BaseController
 
         foreach ($orders as &$o) {
             if ($o['id'] === $id) {
-                $o['status_bayar'] = 'Lunas';
-                $o['metode']       = $metode;
+                $o['status_bayar']    = 'Lunas';
+                $o['metode']          = $metode;
+                $o['dikirim_barista'] = true; // Otomatis masuk Antrean Seduh (Double Job)
                 break;
             }
         }
@@ -41,10 +43,26 @@ class PembayaranController extends BaseController
         session()->set('mock_orders', $orders);
 
         $user = session()->get('user');
-        MockDataService::addAudit($user['nama'] . ' / KASIR', 'Verifikasi Pembayaran (' . $metode . ')', 'Order #' . $id);
+        MockDataService::addAudit($user['nama'] . ' (Staf Shift)', 'KONFIRMASI_BAYAR', 'Order #' . $id . ' (' . $metode . ' → otomatis ke Antrean Seduh)');
 
         return redirect()->to('/kasir/pembayaran/' . $id)
-            ->with('success', 'Pembayaran berhasil dikonfirmasi (Lunas). Stok bahan otomatis dipotong.');
+            ->with('success', 'Pembayaran Lunas! Pesanan otomatis masuk ke Antrean Seduh.');
+    }
+
+    public function struk(int $id)
+    {
+        MockDataService::initSession();
+        $order = $this->findOrder($id);
+
+        if (! $order) {
+            return redirect()->to('/kasir/pos')->with('error', 'Pesanan tidak ditemukan.');
+        }
+
+        return view('kasir/struk', [
+            'title'    => 'Struk Pembayaran — Pojok UKM Tanjung Gading',
+            'staffTab' => 'pos',
+            'order'    => $order,
+        ]);
     }
 
     public function kirimBarista(int $id)

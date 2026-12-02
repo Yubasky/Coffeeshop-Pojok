@@ -18,7 +18,7 @@
                 <div class="brand-title">POJOK UKM</div>
             </div>
             <div style="display:flex; align-items:center; gap:8px;">
-                <span style="font-size:13px; color:var(--text-muted); font-weight:500;">
+                <span style="font-size:12.5px; color:var(--text-muted); font-weight:500;">
                     <?= esc($topbarRight ?? 'Tanjung Gading') ?>
                 </span>
                 <?php if (session()->has('user')): ?>
@@ -42,14 +42,20 @@
 
         <nav class="mobile-bottom-nav">
             <?php $activeTab = $activeTab ?? 'beranda'; ?>
-            <a href="<?= site_url('pelanggan/katalog') ?>" class="mobile-nav-item <?= $activeTab === 'beranda' ? 'active' : '' ?>">Beranda</a>
-            <a href="<?= site_url('pelanggan/status') ?>" class="mobile-nav-item <?= $activeTab === 'pesanan' ? 'active' : '' ?>">Pesanan</a>
-            <a href="<?= site_url(session()->has('user') ? 'logout' : 'login') ?>" class="mobile-nav-item <?= $activeTab === 'akun' ? 'active' : '' ?>">
-                <?= session()->has('user') ? 'Keluar' : 'Akun' ?>
+            <a href="<?= site_url('pelanggan/katalog') ?>" class="mobile-nav-item <?= $activeTab === 'beranda' ? 'active' : '' ?>">
+                <?= \App\Services\UiHelper::iconSvg('home') ?>
+                <span>Beranda</span>
+            </a>
+            <a href="<?= site_url('pelanggan/status') ?>" class="mobile-nav-item <?= $activeTab === 'pesanan' ? 'active' : '' ?>">
+                <?= \App\Services\UiHelper::iconSvg('orders') ?>
+                <span>Pesanan</span>
+            </a>
+            <a href="<?= site_url(session()->has('user') ? 'pelanggan/akun' : 'login') ?>" class="mobile-nav-item <?= $activeTab === 'akun' ? 'active' : '' ?>">
+                <?= \App\Services\UiHelper::iconSvg('account') ?>
+                <span>Akun</span>
             </a>
         </nav>
     </div>
 </div>
 </body>
 </html>
-

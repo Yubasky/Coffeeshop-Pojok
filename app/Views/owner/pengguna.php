@@ -2,8 +2,8 @@
 
 <?= $this->section('content') ?>
 <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px; margin-bottom:14px;">
-    <h1 style="font-size:26px; font-weight:800; margin:0;">Staf &amp; riwayat</h1>
-    <button type="button" class="btn btn-primary" onclick="document.getElementById('form-tambah-staf').style.display='block'">+ Tambah staf</button>
+    <h1 style="font-size:26px; font-weight:800; margin:0;">Staf &amp; riwayat shift</h1>
+    <button type="button" class="btn btn-primary btn-sm" onclick="document.getElementById('form-tambah-staf').style.display='block'">+ Tambah staf</button>
 </div>
 
 <!-- Form Tambah Staf -->
@@ -17,13 +17,13 @@
         </div>
         <div>
             <label class="form-label">Username</label>
-            <input type="text" name="username" class="input" placeholder="contoh: siti.kasir" required>
+            <input type="text" name="username" class="input" placeholder="contoh: siti.staf" required>
         </div>
         <div>
-            <label class="form-label">Role</label>
+            <label class="form-label">Peran Operasional</label>
             <select name="role" class="input">
-                <option value="Kasir">Kasir</option>
-                <option value="Barista">Barista</option>
+                <option value="KASIR">Staf Shift (Kasir + Barista)</option>
+                <option value="BARISTA">Barista</option>
             </select>
         </div>
         <div style="display:flex; gap:6px;">
@@ -35,16 +35,19 @@
 
 <div class="pill-group" style="margin-bottom:14px;">
     <a href="<?= site_url('owner/pengguna?tab=staf') ?>" class="pill <?= $tab === 'staf' ? 'active' : '' ?>">Data Akun Staf</a>
-    <a href="<?= site_url('owner/pengguna?tab=shift') ?>" class="pill <?= $tab === 'shift' ? 'active' : '' ?>">Riwayat Staf</a>
-    <a href="<?= site_url('owner/pengguna?tab=audit') ?>" class="pill <?= $tab === 'audit' ? 'active' : '' ?>">Riwayat Akun / Audit Log</a>
+    <a href="<?= site_url('owner/pengguna?tab=shift') ?>" class="pill <?= $tab === 'shift' ? 'active' : '' ?>">Riwayat Shift &amp; Opname</a>
+    <a href="<?= site_url('owner/audit') ?>" class="pill">Audit Log</a>
 </div>
 
 <form action="<?= site_url('owner/pengguna') ?>" method="get" style="display:flex; gap:10px; margin-bottom:14px;">
     <input type="hidden" name="tab" value="<?= esc($tab) ?>">
-    <input type="text" name="q" class="input" placeholder="Cari nama / username…" value="<?= esc($search) ?>">
-    <select name="role" class="input" style="max-width:160px;" onchange="this.form.submit()">
-        <option value="Semua" <?= $role === 'Semua' ? 'selected' : '' ?>>Semua role ▾</option>
-        <option value="Kasir" <?= $role === 'Kasir' ? 'selected' : '' ?>>Kasir</option>
+    <div class="input-search-wrap" style="flex:1;">
+        <span class="input-search-icon"><?= \App\Services\UiHelper::iconSvg('search') ?></span>
+        <input type="text" name="q" class="input" placeholder="Cari nama / username…" value="<?= esc($search) ?>">
+    </div>
+    <select name="role" class="input" style="max-width:190px;" onchange="this.form.submit()">
+        <option value="Semua" <?= $role === 'Semua' ? 'selected' : '' ?>>Semua peran ▾</option>
+        <option value="Kasir" <?= $role === 'Kasir' ? 'selected' : '' ?>>Kasir / Staf Shift</option>
         <option value="Barista" <?= $role === 'Barista' ? 'selected' : '' ?>>Barista</option>
     </select>
 </form>
@@ -55,8 +58,8 @@
         <thead>
             <tr>
                 <th>Nama / Username</th>
-                <th>Role</th>
-                <th>Status akun</th>
+                <th>Peran Operasional</th>
+                <th>Status &amp; Penugasan</th>
                 <th>Aksi</th>
             </tr>
         </thead>
@@ -86,38 +89,40 @@
     </table>
 </div>
 
-<!-- Riwayat Staf -->
+<!-- Riwayat Shift & Kontrol Stok Lapangan -->
 <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
-    <h2 style="font-size:17px; font-weight:800; margin:0;">Riwayat Staf</h2>
-    <span style="font-size:13px; color:var(--text-muted);">Semua riwayat →</span>
+    <h2 style="font-size:17px; font-weight:800; margin:0;">Riwayat Shift &amp; Kontrol Stok Lapangan</h2>
+    <span style="font-size:13px; color:var(--text-muted);">Terintegrasi antar-shift</span>
 </div>
 <div class="table-wrap" style="margin-bottom:20px;">
     <table>
         <thead>
             <tr>
                 <th>Tanggal</th>
-                <th>Staf / Shift</th>
-                <th>Masuk–Keluar WIB</th>
-                <th>Toko Buka–Tutup WIB</th>
+                <th>Petugas / Shift</th>
+                <th>Jam Tugas WIB</th>
+                <th>Cek Stok Awal</th>
+                <th>Opname Tutup</th>
             </tr>
         </thead>
         <tbody>
             <?php foreach ($riwayatShift as $rs): ?>
                 <tr>
                     <td><?= esc($rs['tanggal']) ?></td>
-                    <td><?= esc($rs['staf']) ?></td>
+                    <td style="font-weight:600;"><?= esc($rs['staf']) ?></td>
                     <td><?= esc($rs['masuk_keluar']) ?></td>
-                    <td><?= esc($rs['jam_toko']) ?></td>
+                    <td><span class="badge badge-green"><?= esc($rs['jam_toko']) ?></span></td>
+                    <td><?= esc($rs['opname_tutup'] ?? '-') ?></td>
                 </tr>
             <?php endforeach; ?>
         </tbody>
     </table>
 </div>
 
-<!-- Riwayat Akun / Audit Log -->
+<!-- Pratinjau Audit Log -->
 <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
-    <h2 style="font-size:17px; font-weight:800; margin:0;">Riwayat Akun / Audit Log</h2>
-    <span style="font-size:13px; color:var(--text-muted);">Terbaru</span>
+    <h2 style="font-size:17px; font-weight:800; margin:0;">Riwayat Akun / Audit Log Terbaru</h2>
+    <a href="<?= site_url('owner/audit') ?>" style="font-size:13px; font-weight:600; color:var(--accent);">Lihat Audit Lengkap →</a>
 </div>
 <div class="table-wrap">
     <table>
@@ -134,16 +139,11 @@
                 <tr>
                     <td><?= esc($a['waktu']) ?></td>
                     <td><?= esc($a['pelaku']) ?></td>
-                    <td><?= esc($a['aktivitas']) ?></td>
+                    <td><span class="badge badge-gray"><?= esc($a['aktivitas']) ?></span></td>
                     <td><?= esc($a['objek']) ?></td>
                 </tr>
             <?php endforeach; ?>
         </tbody>
     </table>
 </div>
-
-<p style="font-size:12px; color:var(--text-muted); margin-top:12px;">
-    Perubahan akun, akses, jam toko, dan transaksi tercatat untuk penelusuran Owner.
-</p>
 <?= $this->endSection() ?>
-

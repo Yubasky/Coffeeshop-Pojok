@@ -1,3 +1,6 @@
+<?php
+$alertCount = count(\App\Services\MockDataService::getAlertBahan());
+?>
 <!DOCTYPE html>
 <html lang="id">
 <head>
@@ -15,11 +18,11 @@
         <img class="brand-logo" src="<?= base_url('assets/logo-pojok-ukm.png') ?>" alt="Logo Pojok UKM">
         <div>
             <div class="brand-title">POJOK UKM TANJUNG GADING</div>
-            <div style="font-size:12.5px; color:var(--text-muted);">Workspace Owner · 19 Nov 2026 · 09.41 WIB</div>
+            <div style="font-size:12.5px; color:var(--text-muted);">Workspace Owner (Pantau Jarak Jauh) · 19 Nov 2026 · 09.41 WIB</div>
         </div>
     </div>
-    <div style="display:flex; align-items:center; gap:10px;">
-        <span class="badge badge-green">Toko buka</span>
+    <div style="display:flex; align-items:center; gap:8px;">
+        <span class="badge badge-green">● Toko buka</span>
         <span class="badge badge-gray">Owner · <?= esc(session()->get('user')['nama'] ?? 'Maya') ?></span>
         <a href="<?= site_url('logout') ?>" class="btn btn-sm btn-danger-soft">Keluar</a>
     </div>
@@ -34,9 +37,11 @@
             <?php $activeNav = $activeNav ?? 'dashboard'; ?>
             <nav class="owner-nav">
                 <a href="<?= site_url('owner/dashboard') ?>" class="owner-nav-link <?= $activeNav === 'dashboard' ? 'active' : '' ?>">Dashboard Pemasukan</a>
-                <a href="<?= site_url('owner/menu') ?>" class="owner-nav-link <?= $activeNav === 'menu' ? 'active' : '' ?>">Katalog Menu</a>
-                <a href="<?= site_url('stok') ?>" class="owner-nav-link <?= $activeNav === 'stok' ? 'active' : '' ?>">Stok Bahan Baku</a>
-                <a href="<?= site_url('owner/pengguna') ?>" class="owner-nav-link <?= $activeNav === 'pengguna' ? 'active' : '' ?>">Staf &amp; Riwayat</a>
+                <a href="<?= site_url('owner/menu') ?>" class="owner-nav-link <?= $activeNav === 'menu' ? 'active' : '' ?>">Katalog Menu &amp; Bahan</a>
+                <a href="<?= site_url('stok') ?>" class="owner-nav-link <?= $activeNav === 'stok' ? 'active' : '' ?>">
+                    Stok Bahan Baku<?= $alertCount > 0 ? ' (' . $alertCount . '!)' : '' ?>
+                </a>
+                <a href="<?= site_url('owner/pengguna') ?>" class="owner-nav-link <?= $activeNav === 'pengguna' ? 'active' : '' ?>">Staf &amp; Riwayat Shift</a>
                 <a href="<?= site_url('owner/audit') ?>" class="owner-nav-link <?= $activeNav === 'audit' ? 'active' : '' ?>">Audit Log</a>
             </nav>
         </div>
@@ -49,18 +54,17 @@
                     'jenis'   => $activeShift['jenis_shift'] ?? 'Tutup',
                     'jam'     => $activeShift ? (($activeShift['jenis_shift'] === 'PAGI') ? '08.00–15.00 WIB' : '15.00–22.00 WIB') : 'Belum ada shift aktif',
                     'kasir'   => $activeShift['nama_kasir_pembuka'] ?? '-',
-                    'barista' => 'Aktif',
                 ];
             } else {
                 $shift = \App\Services\MockDataService::getShift();
             }
             ?>
-            <div class="card" style="background:var(--surface-muted); padding:12px 14px; margin-bottom:12px;">
-                <div style="font-weight:700; font-size:13px;">Shift <?= esc(ucfirst(strtolower($shift['jenis'] ?? 'Pagi'))) ?></div>
+            <div class="card" style="background:var(--surface-muted); padding:12px 14px; margin-bottom:12px; box-shadow:none;">
+                <div style="font-weight:700; font-size:13px;">Shift <?= esc(ucfirst(strtolower($shift['jenis'] ?? 'Pagi'))) ?> (Staf Tunggal)</div>
                 <div style="font-size:12px; color:var(--text-muted); margin-top:4px;">
                     <?= esc($shift['jam'] ?? '08.00–15.00 WIB') ?><br>
-                    Kasir: <?= esc($shift['kasir'] ?? 'Rina') ?><br>
-                    Barista: <?= esc($shift['barista'] ?? 'Adi') ?>
+                    Petugas: <?= esc($shift['kasir'] ?? 'Rina') ?><br>
+                    Mode: Kasir &amp; Barista
                 </div>
             </div>
             <a href="<?= site_url('logout') ?>" class="btn btn-sm btn-danger-soft btn-block">Keluar akun</a>
@@ -80,4 +84,3 @@
 </div>
 </body>
 </html>
-

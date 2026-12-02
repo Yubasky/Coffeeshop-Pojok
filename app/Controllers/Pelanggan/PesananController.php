@@ -106,5 +106,20 @@ class PesananController extends BaseController
             'order'       => $order,
         ]);
     }
+
+    public function akun()
+    {
+        MockDataService::initSession();
+        $user   = session()->get('user') ?? ['nama' => 'Pelanggan', 'username' => 'pelanggan', 'role' => 'PELANGGAN'];
+        $orders = array_slice(MockDataService::getOrders(), 0, 5);
+
+        return view('pelanggan/akun', [
+            'title'       => 'Akun Pelanggan — Pojok UKM Tanjung Gading',
+            'topbarRight' => 'Akun saya',
+            'activeTab'   => 'akun',
+            'user'        => $user,
+            'orders'      => $orders,
+        ]);
+    }
 }
 

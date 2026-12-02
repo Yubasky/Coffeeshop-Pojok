@@ -1,15 +1,21 @@
 <?= $this->extend('layouts/staff') ?>
 
-<?php $this->setData(['staffSubtitle' => 'Kasir · ' . ($shift['kasir'] ?? 'Rina') . ' / 19 Nov 2026 · 09.41 WIB']); ?>
+<?php
+$this->setData([
+    'staffTab'      => 'pos',
+    'staffSubtitle' => 'Petugas Shift · ' . ($shift['kasir'] ?? 'Rina') . ' (Kasir & Barista) · 19 Nov 2026',
+]);
+?>
 
 <?= $this->section('topbarActions') ?>
-<form action="<?= site_url('kasir/shift/toggle') ?>" method="post" style="display:flex; align-items:center; gap:8px;">
+<form action="<?= site_url('kasir/shift/toggle') ?>" method="post" style="display:flex; align-items:center; gap:6px;">
     <?= csrf_field() ?>
-    <button type="submit" name="jenis" value="PAGI" class="pill <?= ($shift['jenis'] ?? 'PAGI') === 'PAGI' ? 'active' : '' ?>">Pagi</button>
-    <button type="submit" name="jenis" value="SORE" class="pill <?= ($shift['jenis'] ?? 'PAGI') === 'SORE' ? 'active' : '' ?>">Sore</button>
+    <button type="submit" name="jenis" value="PAGI" class="pill <?= ($shift['jenis'] ?? 'PAGI') === 'PAGI' ? 'active' : '' ?>" style="padding:5px 10px; font-size:12px;">Pagi</button>
+    <button type="submit" name="jenis" value="SORE" class="pill <?= ($shift['jenis'] ?? 'PAGI') === 'SORE' ? 'active' : '' ?>" style="padding:5px 10px; font-size:12px;">Sore</button>
 
     <?php if (! empty($shift['aktif'])): ?>
-        <span class="badge badge-green">Toko buka</span>
+        <span class="badge badge-green">● Shift <?= esc(ucfirst(strtolower($shift['jenis'] ?? 'Pagi'))) ?></span>
+        <a href="<?= site_url('kasir/shift') ?>" class="btn btn-sm">Rekap Shift</a>
         <button type="submit" name="action" value="tutup" class="btn btn-sm">Tutup shift</button>
     <?php else: ?>
         <span class="badge badge-red">Shift tutup</span>
@@ -26,7 +32,7 @@
             <h1 style="font-size:24px; font-weight:800; margin:0;">Antrean masuk</h1>
             <span class="badge badge-gray"><?= esc($totalOrders) ?> pesanan</span>
         </div>
-        <p style="color:var(--text-muted); margin:0 0 14px;">Pesanan online &amp; offline dalam satu antrean.</p>
+        <p style="color:var(--text-muted); margin:0 0 14px;">Pesanan lunas otomatis masuk ke tab <strong>Antrean Seduh</strong>.</p>
 
         <div class="pill-group" style="margin-bottom:8px;">
             <a href="<?= site_url('kasir/pos?kanal=Semua&status=' . urlencode($statusFilter) . '&q=' . urlencode($search)) ?>" class="pill <?= $kanalFilter === 'Semua' ? 'active' : '' ?>">Semua</a>
@@ -43,13 +49,16 @@
         <form action="<?= site_url('kasir/pos') ?>" method="get" style="margin-bottom:14px;">
             <input type="hidden" name="kanal" value="<?= esc($kanalFilter) ?>">
             <input type="hidden" name="status" value="<?= esc($statusFilter) ?>">
-            <input type="text" name="q" class="input" placeholder="Cari nomor pesanan / nama pelanggan" value="<?= esc($search) ?>">
+            <div class="input-search-wrap">
+                <span class="input-search-icon"><?= \App\Services\UiHelper::iconSvg('search') ?></span>
+                <input type="text" name="q" class="input" placeholder="Cari nomor pesanan / nama pelanggan" value="<?= esc($search) ?>">
+            </div>
         </form>
 
-        <div style="display:flex; flex-direction:column; gap:10px;">
+        <div style="display:flex; flex-direction:column; gap:10px; margin-bottom:14px;">
             <?php foreach ($orders as $o): ?>
-                <a href="<?= site_url('kasir/pembayaran/' . $o['id']) ?>" class="card" style="display:block; transition:border-color .15s;">
-                    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:4px;">
+                <a href="<?= site_url('kasir/pembayaran/' . $o['id']) ?>" class="card card-hover" style="display:block;">
+                    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:4px; gap:8px;">
                         <div style="font-weight:700;">
                             <?= esc($o['nomor_pendek']) ?> · <?= esc($o['pelanggan']) ?> · <?= esc($o['kanal']) ?> · <?= esc($o['layanan']) ?>
                         </div>
@@ -61,19 +70,35 @@
                         <?php
                         $summary = array_map(static fn($i) => $i['qty'] . ' ' . $i['nama'], $o['items']);
                         echo esc(implode(' + ', $summary));
-                        if ($o['status_bar'] === 'Diproses') echo ' · Diproses';
+                        if (! empty($o['catatan'])) {
+                            echo ' · ' . esc($o['catatan']);
+                        }
+                        if ($o['status_bar'] === 'Diproses') {
+                            echo ' · Sedang Diseduh';
+                        } elseif ($o['status_bar'] === 'Selesai') {
+                            echo ' · Selesai';
+                        }
                         ?>
                     </div>
                     <div style="display:flex; justify-content:space-between; align-items:center;">
                         <span style="font-size:12.5px; color:var(--text-muted);"><?= esc($o['waktu']) ?></span>
-                        <span style="font-weight:800;">Rp <?= number_format($o['total'], 0, ',', '.') ?> →</span>
+                        <span style="font-weight:800; color:<?= $o['status_bayar'] === 'Lunas' ? 'var(--text)' : 'var(--accent)' ?>;">
+                            Rp <?= number_format($o['total'], 0, ',', '.') ?> →
+                        </span>
                     </div>
                 </a>
             <?php endforeach; ?>
         </div>
+
+        <div class="card" style="display:flex; justify-content:space-between; align-items:center; gap:10px; padding:12px 14px;">
+            <span style="font-size:12.5px; font-weight:600; color:var(--green-text);">
+                ✓ Shift <?= esc(ucfirst(strtolower($shift['jenis'] ?? 'Pagi'))) ?> (<?= esc($shift['jam'] ?? '08.00–15.00 WIB') ?>) · Stok awal sudah dicek
+            </span>
+            <a href="<?= site_url('stok?mode=tutup') ?>" class="btn btn-sm">Opname &amp; Tutup Shift</a>
+        </div>
     </div>
 
-    <!-- Kolom Kanan: POS Pesanan Offline (Tanpa Input Nomor Meja sesuai SRS Final) -->
+    <!-- Kolom Kanan: POS Pesanan Offline -->
     <div class="card" style="padding:20px;">
         <h2 style="font-size:20px; font-weight:800; margin:0 0 14px;">POS · Pesanan offline</h2>
 
@@ -93,12 +118,12 @@
 
             <div class="menu-grid" style="margin-bottom:16px;">
                 <?php foreach ($menus as $m): ?>
-                    <button type="button" class="card" style="padding:10px 12px; text-align:left; cursor:pointer; background:var(--surface-muted);"
+                    <button type="button" class="card card-hover" style="padding:10px 12px; text-align:left; cursor:pointer; background:var(--surface-muted); box-shadow:none;"
                             onclick="addPosItem(<?= (int) $m['id'] ?>, '<?= esc($m['nama'], 'js') ?>', <?= (int) $m['harga'] ?>)">
                         <div style="font-weight:700; font-size:13.5px;"><?= esc($m['nama']) ?></div>
                         <div style="display:flex; justify-content:space-between; font-size:12.5px; color:var(--text-muted); margin-top:4px;">
                             <span>Rp <?= number_format($m['harga'], 0, ',', '.') ?></span>
-                            <span style="font-weight:800; color:var(--text);">+</span>
+                            <span style="font-weight:800; color:var(--accent);">+</span>
                         </div>
                     </button>
                 <?php endforeach; ?>
@@ -118,9 +143,9 @@
                 <span style="font-size:18px; font-weight:800;" id="pos-total-rp">Rp 0</span>
             </div>
 
-            <button type="submit" class="btn btn-primary btn-block">Buat Pesanan Offline</button>
+            <button type="submit" class="btn btn-primary btn-block">Buat &amp; Bayar Pesanan</button>
             <div style="font-size:12px; color:var(--text-muted); margin-top:8px;">
-                Lanjutkan ke pembayaran setelah pesanan dibuat.
+                Sekali bayar → otomatis masuk ke Antrean Seduh.
             </div>
         </form>
     </div>
@@ -185,4 +210,3 @@ function renderPosCart() {
 renderPosCart();
 </script>
 <?= $this->endSection() ?>
-

@@ -15,6 +15,7 @@ class StokController extends BaseController
     {
         $search  = trim((string) $this->request->getGet('q'));
         $tab     = (string) ($this->request->getGet('tab') ?? 'daftar');
+        $mode    = (string) ($this->request->getGet('mode') ?? 'darurat');
         $user    = session()->get('user');
         $isOwner = ($user['role'] ?? '') === 'OWNER';
 
@@ -24,11 +25,13 @@ class StokController extends BaseController
             return view('stok/index', [
                 'title'     => 'Stok Bahan Baku — Pojok UKM Tanjung Gading',
                 'activeNav' => 'stok',
+                'staffTab'  => 'stok',
                 'isOwner'   => $isOwner,
                 'bahan'     => $bahan,
                 'mutasi'    => $mutasi,
                 'search'    => $search,
                 'tab'       => $tab,
+                'mode'      => $mode,
             ]);
         }
 
@@ -44,11 +47,13 @@ class StokController extends BaseController
         return view('stok/index', [
             'title'     => 'Stok Bahan Baku — Pojok UKM Tanjung Gading',
             'activeNav' => 'stok',
+            'staffTab'  => 'stok',
             'isOwner'   => $isOwner,
             'bahan'     => array_values($bahan),
             'mutasi'    => MockDataService::getMutasi(),
             'search'    => $search,
             'tab'       => $tab,
+            'mode'      => $mode,
         ]);
     }
 
@@ -67,9 +72,108 @@ class StokController extends BaseController
         return view('stok/riwayat', [
             'title'     => 'Riwayat Mutasi Stok — Pojok UKM Tanjung Gading',
             'activeNav' => 'stok',
+            'staffTab'  => 'stok',
             'isOwner'   => $isOwner,
             'mutasi'    => $mutasi,
         ]);
+    }
+
+    public function laporMenipis(int $id)
+    {
+        MockDataService::initSession();
+        $bahan     = MockDataService::getBahan();
+        $namaBahan = '';
+        $satuan    = '';
+        $stokNow   = 0;
+
+        foreach ($bahan as &$b) {
+            if ($b['id'] === $id) {
+                $b['status'] = ($b['stok'] <= ($b['minimum'] * 0.4)) ? 'Kritis' : 'Menipis';
+                $namaBahan   = $b['nama'];
+                $satuan      = $b['satuan'];
+                $stokNow     = $b['stok'];
+                break;
+            }
+        }
+        unset($b);
+        session()->set('mock_bahan', $bahan);
+
+        $user   = session()->get('user');
+        $pelaku = ($user['nama'] ?? 'Rina') . ' (Petugas Shift)';
+        $mutasi = MockDataService::getMutasi();
+        array_unshift($mutasi, [
+            'waktu'      => date('d M · H.i') . ' WIB',
+            'keterangan' => $namaBahan . ' dilaporkan Menipis (' . $stokNow . ' ' . $satuan . ')',
+            'sumber'     => 'LAPOR_DARURAT',
+            'pelaku'     => $pelaku,
+        ]);
+        session()->set('mock_mutasi', $mutasi);
+        MockDataService::addAudit($pelaku, 'LAPOR_STOK_MENIPIS', $namaBahan . ' (' . $stokNow . ' ' . $satuan . ') → Alert dikirim ke Owner');
+
+        return redirect()->to('/stok?mode=darurat')->with('success', 'Laporan stok "' . $namaBahan . '" dikirim ke Dashboard Owner.');
+    }
+
+    public function nonaktifkanMenuTerkait(int $id)
+    {
+        MockDataService::initSession();
+        $bahan     = MockDataService::getBahan();
+        $target    = null;
+        foreach ($bahan as &$b) {
+            if ($b['id'] === $id) {
+                $b['status'] = 'Kritis';
+                $target      = $b;
+                break;
+            }
+        }
+        unset($b);
+        session()->set('mock_bahan', $bahan);
+
+        if (! $target) {
+            return redirect()->back()->with('error', 'Bahan baku tidak ditemukan.');
+        }
+
+        $keyword = strtolower((string) ($target['keyword'] ?? $target['nama']));
+        $menus   = MockDataService::getMenus();
+        $offCount = 0;
+
+        foreach ($menus as &$m) {
+            $haystack = strtolower($m['nama'] . ' ' . ($m['bahan_utama'] ?? ''));
+            if ($m['aktif'] && str_contains($haystack, $keyword)) {
+                $m['aktif'] = false;
+                $offCount++;
+            }
+        }
+        unset($m);
+        session()->set('mock_menus', $menus);
+
+        $user   = session()->get('user');
+        $pelaku = ($user['nama'] ?? 'Rina') . ' (Petugas Shift)';
+        MockDataService::addAudit($pelaku, 'NONAKTIF_MENU_DARURAT', $offCount . ' menu terkait "' . $target['nama'] . '" dinonaktifkan');
+
+        return redirect()->to('/stok?mode=darurat')
+            ->with('success', $offCount . ' menu terkait "' . $target['nama'] . '" otomatis dinonaktifkan di Katalog Pelanggan & alert dikirim ke Owner.');
+    }
+
+    public function opnameShift()
+    {
+        MockDataService::initSession();
+        $tahap = (string) ($this->request->getPost('tahap') ?? 'awal');
+        $user  = session()->get('user');
+        $pelaku = ($user['nama'] ?? 'Rina') . ' (Petugas Shift)';
+        $label = $tahap === 'tutup' ? 'OPNAME_TUTUP' : 'OPNAME_AWAL';
+
+        $mutasi = MockDataService::getMutasi();
+        array_unshift($mutasi, [
+            'waktu'      => date('d M · H.i') . ' WIB',
+            'keterangan' => $tahap === 'tutup' ? 'Stock Opname Tutup Shift terverifikasi' : 'Cek Stok Awal Shift terverifikasi',
+            'sumber'     => $label,
+            'pelaku'     => $pelaku,
+        ]);
+        session()->set('mock_mutasi', $mutasi);
+        MockDataService::addAudit($pelaku, $label . '_SHIFT', 'Verifikasi stok shift pada ' . date('H.i') . ' WIB');
+
+        return redirect()->to('/stok?mode=' . ($tahap === 'tutup' ? 'tutup' : 'awal'))
+            ->with('success', ($tahap === 'tutup' ? 'Stock Opname Tutup Shift' : 'Cek Stok Awal Shift') . ' berhasil dicatat untuk pantauan Owner.');
     }
 
     public function store()

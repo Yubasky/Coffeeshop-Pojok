@@ -5,11 +5,11 @@
     <div>
         <h1 style="font-size:26px; font-weight:800; margin:0;">Audit Log Sistem</h1>
         <p style="font-size:13px; color:var(--text-muted); margin:2px 0 0;">
-            Jejak audit keamanan, perubahan harga menu, pembatalan, dan mutasi stok (FR-22).
+            Jejak audit keterlacakan antar-entitas: Akun, Shift, Menu, Stok, dan Pembayaran (FR-22).
         </p>
     </div>
     <span class="badge <?= ! empty($usingDb) ? 'badge-green' : 'badge-amber' ?>">
-        <?= ! empty($usingDb) ? 'PostgreSQL Aktif' : 'Mode Mock Session' ?>
+        ● <?= ! empty($usingDb) ? 'PostgreSQL Aktif' : 'Mode Mock Session' ?>
     </span>
 </div>
 
@@ -40,10 +40,17 @@
                 </tr>
             <?php else: ?>
                 <?php foreach ($logs as $log): ?>
+                    <?php
+                    $aksiStr   = strtoupper((string) ($log['jenis_aksi'] ?? ''));
+                    $aksiTone  = str_contains($aksiStr, 'DITOLAK') || str_contains($aksiStr, 'KRITIS') || str_contains($aksiStr, 'BATAL')
+                        ? 'badge-red'
+                        : (str_contains($aksiStr, 'BAYAR') || str_contains($aksiStr, 'SELESAI') ? 'badge-green'
+                        : (str_contains($aksiStr, 'STOK') ? 'badge-amber' : 'badge-gray'));
+                    ?>
                     <tr>
                         <td><?= esc($log['waktu']) ?></td>
                         <td style="font-weight:600;"><?= esc($log['pelaku']) ?></td>
-                        <td><span class="badge badge-gray"><?= esc($log['jenis_aksi']) ?></span></td>
+                        <td><span class="badge <?= $aksiTone ?>"><?= esc($log['jenis_aksi']) ?></span></td>
                         <td><?= esc($log['entitas']) ?></td>
                         <td><?= esc($log['keterangan']) ?></td>
                     </tr>
