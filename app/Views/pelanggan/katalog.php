@@ -28,61 +28,22 @@
         Menu tidak ditemukan untuk pencarian "<strong><?= esc($search) ?></strong>".
     </div>
 <?php else: ?>
-    <?php
-    $cartQtyMap = [];
-    foreach (($cart ?? []) as $cItem) {
-        $cartQtyMap[$cItem['menu_id']] = ($cartQtyMap[$cItem['menu_id']] ?? 0) + (int) $cItem['qty'];
-    }
-    ?>
     <div class="menu-grid">
         <?php foreach ($menus as $menu): ?>
-            <?php
-            $inCart      = $cartQtyMap[$menu['id']] ?? 0;
-            $isSignature = strtolower($menu['nama']) === 'kopi susu gading';
-            ?>
-            <div class="menu-card">
+            <a href="<?= site_url('pelanggan/menu/' . $menu['id']) ?>" class="menu-card menu-card-link">
                 <div class="menu-thumb">
                     <?= \App\Services\UiHelper::menuThumbHtml($menu) ?>
                 </div>
                 <div style="font-weight:700; font-size:14px; line-height:1.3;"><?= esc($menu['nama']) ?></div>
-                <div style="display:flex; justify-content:space-between; align-items:center; gap:6px; font-size:12.5px;">
-                    <span style="font-weight:700;">Rp <?= number_format($menu['harga'], 0, ',', '.') ?></span>
-                    <?php if ($inCart > 0): ?>
-                        <span class="badge badge-orange"><?= $inCart ?> di keranjang</span>
-                    <?php elseif ($isSignature): ?>
-                        <span class="badge badge-orange">Signature</span>
-                    <?php else: ?>
-                        <span class="badge badge-green">Aktif</span>
-                    <?php endif; ?>
+                <div style="font-size:12.5px; font-weight:700; margin-top:auto;">
+                    Rp <?= number_format($menu['harga'], 0, ',', '.') ?>
                 </div>
-                <form action="<?= site_url('pelanggan/keranjang/tambah') ?>" method="post" style="margin-top:auto;">
-                    <?= csrf_field() ?>
-                    <input type="hidden" name="menu_id" value="<?= esc($menu['id']) ?>">
-                    <button type="submit" class="btn btn-sm btn-block <?= $inCart > 0 ? 'btn-accent' : '' ?>">
-                        <?= $inCart > 0 ? '✓ Ditambah (' . $inCart . ')' : '+ Pesan' ?>
-                    </button>
-                </form>
-            </div>
+            </a>
         <?php endforeach; ?>
     </div>
 <?php endif; ?>
 
 <p style="font-size:12px; color:var(--text-muted); margin-top:14px;">
-    Diseduh segar setelah pembayaran terkonfirmasi · Ketersediaan menu diperbarui real-time oleh petugas kedai.
+    Ketuk menu untuk melihat deskripsi &amp; memesan · Diseduh segar setelah pembayaran terkonfirmasi.
 </p>
-<?= $this->endSection() ?>
-
-<?= $this->section('stickyBar') ?>
-<?php if (($totalQty ?? 0) > 0): ?>
-    <a href="<?= site_url('pelanggan/checkout') ?>" class="sticky-cart-bar">
-        <div style="display:flex; align-items:center; gap:10px;">
-            <?= \App\Services\UiHelper::iconSvg('cart') ?>
-            <div>
-                <div style="font-weight:700; font-size:14px;"><?= esc($totalQty) ?> item · Rp <?= number_format($totalRp, 0, ',', '.') ?></div>
-                <div style="font-size:12px; opacity:.85;"><?= esc($cart[0]['nama'] ?? '') ?></div>
-            </div>
-        </div>
-        <div style="font-weight:700; font-size:13px; color:var(--accent);">Lihat keranjang →</div>
-    </a>
-<?php endif; ?>
 <?= $this->endSection() ?>

@@ -88,7 +88,9 @@ class UiHelper
             'orders' => '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><path d="M7 3h10a2 2 0 0 1 2 2v16l-3-2-2 2-2-2-2 2-2-2-3 2V5a2 2 0 0 1 2-2Z" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M9 8h6M9 12h6M9 16h4" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>',
             'account' => '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><circle cx="12" cy="8" r="4" stroke="currentColor" stroke-width="2"/><path d="M4 20c0-3.5 3.6-6 8-6s8 2.5 8 6" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>',
             'search' => '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><circle cx="11" cy="11" r="7" stroke="#6F6D66" stroke-width="2"/><path d="m20 20-3.5-3.5" stroke="#6F6D66" stroke-width="2" stroke-linecap="round"/></svg>',
-            'cart' => '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><circle cx="9" cy="20" r="1.5" fill="#FFFFFF"/><circle cx="17" cy="20" r="1.5" fill="#FFFFFF"/><path d="M3 4h2l2.4 11.2a1 1 0 0 0 1 .8h9.2a1 1 0 0 0 1-.8L20 7H6" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+            'cart' => '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><circle cx="9" cy="20" r="1.5" fill="currentColor"/><circle cx="17" cy="20" r="1.5" fill="currentColor"/><path d="M3 4h2l2.4 11.2a1 1 0 0 0 1 .8h9.2a1 1 0 0 0 1-.8L20 7H6" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+            'back' => '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><path d="M15 18l-6-6 6-6" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+            'trash' => '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><path d="M3 6h18M8 6V4a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2m2 0v14a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1V6h12Z" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
             'qris' => '<svg width="46" height="46" viewBox="0 0 48 48" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><rect x="4" y="4" width="14" height="14" rx="2" stroke="#1C1B19" stroke-width="3"/><rect x="8" y="8" width="6" height="6" fill="#F47C20"/><rect x="30" y="4" width="14" height="14" rx="2" stroke="#1C1B19" stroke-width="3"/><rect x="34" y="8" width="6" height="6" fill="#1C1B19"/><rect x="4" y="30" width="14" height="14" rx="2" stroke="#1C1B19" stroke-width="3"/><rect x="8" y="34" width="6" height="6" fill="#1C1B19"/><rect x="22" y="6" width="4" height="4" fill="#1C1B19"/><rect x="22" y="14" width="4" height="8" fill="#1C1B19"/><rect x="6" y="22" width="12" height="4" fill="#1C1B19"/><rect x="22" y="26" width="6" height="6" fill="#F47C20"/><rect x="32" y="24" width="10" height="4" fill="#1C1B19"/><rect x="30" y="32" width="6" height="10" fill="#1C1B19"/><rect x="38" y="36" width="6" height="6" fill="#1C1B19"/><rect x="22" y="38" width="4" height="6" fill="#1C1B19"/></svg>',
             default => '',
         };
@@ -171,6 +173,55 @@ class UiHelper
         }
 
         return self::drinkSvg((string) ($menu['nama'] ?? ''), (string) ($menu['kategori'] ?? 'KOPI'));
+    }
+
+    /**
+     * Metadata status pesanan yang seragam untuk daftar pesanan, detail status, dan akun pelanggan.
+     *
+     * @return array{key: string, label: string, badgeClass: string}
+     */
+    public static function orderStatusMeta(array $order): array
+    {
+        $statusBar   = (string) ($order['status_bar'] ?? 'Menunggu');
+        $statusBayar = (string) ($order['status_bayar'] ?? 'Belum Dibayar');
+
+        if ($statusBar === 'Dibatalkan') {
+            return ['key' => 'dibatalkan', 'label' => 'Dibatalkan', 'badgeClass' => 'badge-red'];
+        }
+        if ($statusBar === 'Selesai') {
+            return ['key' => 'selesai', 'label' => 'Selesai', 'badgeClass' => 'badge-green'];
+        }
+        if ($statusBayar !== 'Lunas') {
+            return ['key' => 'belum_bayar', 'label' => 'Belum Dibayar', 'badgeClass' => 'badge-amber'];
+        }
+        if ($statusBar === 'Diproses') {
+            return ['key' => 'diproses', 'label' => 'Sedang Diracik', 'badgeClass' => 'badge-orange'];
+        }
+
+        return ['key' => 'diproses', 'label' => 'Menunggu Seduh', 'badgeClass' => 'badge-orange'];
+    }
+
+    /**
+     * Ringkasan item pesanan singkat, mis. "1× Kopi Susu Gading, 2× Americano".
+     */
+    public static function orderItemsSummary(array $items, int $maxItems = 2): string
+    {
+        if (empty($items)) {
+            return '-';
+        }
+
+        $parts = [];
+        foreach (array_slice($items, 0, $maxItems) as $item) {
+            $parts[] = (int) ($item['qty'] ?? 1) . '× ' . (string) ($item['nama'] ?? 'Menu');
+        }
+
+        $summary = implode(', ', $parts);
+        $extra   = count($items) - $maxItems;
+        if ($extra > 0) {
+            $summary .= ', +' . $extra . ' menu lainnya';
+        }
+
+        return $summary;
     }
 }
 

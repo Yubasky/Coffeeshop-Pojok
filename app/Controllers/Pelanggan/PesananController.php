@@ -8,35 +8,32 @@ use App\Models\MenuModel;
 use App\Services\DbHelper;
 use App\Services\MockDataService;
 use App\Services\PesananService;
+use App\Services\UiHelper;
 use Throwable;
 
 class PesananController extends BaseController
 {
     public function checkout()
     {
-        if (DbHelper::isReady()) {
-            $cart      = session()->get('mock_cart') ?? [];
-            $validCart = [];
-            if (! empty($cart)) {
-                $menuModel = new MenuModel();
-                foreach ($cart as $item) {
-                    $m = $menuModel->find((int) ($item['menu_id'] ?? 0));
-                    if ($m && DbHelper::toBool($m['aktif'])) {
-                        $validCart[] = [
-                            'menu_id' => (int) $m['menu_id'],
-                            'nama'    => $m['nama'],
-                            'harga'   => (int) $m['harga'],
-                            'qty'     => max(1, min(99, (int) ($item['qty'] ?? 1))),
-                            'catatan' => (string) ($item['catatan'] ?? ''),
-                        ];
-                    }
-                }
-                session()->set('mock_cart', $validCart);
+        $mode = $this->request->getGet('mode') === 'buy_now' ? 'buy_now' : 'cart';
+
+        if ($mode === 'buy_now') {
+            $rawItem = session()->get('buy_now_item');
+            $cart    = $this->validateCartItems(is_array($rawItem) ? [$rawItem] : []);
+            if (empty($cart)) {
+                session()->remove('buy_now_item');
+                return redirect()->to('/pelanggan/katalog')->with('error', 'Item Beli Sekarang tidak tersedia.');
             }
-            $cart = $validCart;
+            session()->set('buy_now_item', $cart[0]);
         } else {
-            MockDataService::initSession();
-            $cart = MockDataService::getCart();
+            if (DbHelper::isReady()) {
+                $rawCart = session()->get('mock_cart') ?? [];
+                $cart    = $this->validateCartItems($rawCart);
+                session()->set('mock_cart', $cart);
+            } else {
+                MockDataService::initSession();
+                $cart = MockDataService::getCart();
+            }
         }
 
         $totalQty = 0;
@@ -47,24 +44,41 @@ class PesananController extends BaseController
         }
 
         return view('pelanggan/checkout', [
-            'title'       => 'Checkout — Pojok UKM Tanjung Gading',
-            'topbarRight' => 'Checkout',
-            'activeTab'   => 'pesanan',
-            'cart'        => $cart,
-            'totalQty'    => $totalQty,
-            'totalRp'     => $totalRp,
+            'title'        => ($mode === 'buy_now' ? 'Beli Sekarang' : 'Keranjang & Checkout') . ' — Pojok UKM Tanjung Gading',
+            'topbarRight'  => 'Checkout',
+            'activeTab'    => '',
+            'activeTopbar' => $mode === 'cart' ? 'keranjang' : '',
+            'checkoutMode' => $mode,
+            'cart'         => $cart,
+            'totalQty'     => $totalQty,
+            'totalRp'      => $totalRp,
         ]);
     }
 
     public function store()
     {
+        $mode    = $this->request->getPost('mode') === 'buy_now' ? 'buy_now' : 'cart';
         $catatan = trim((string) $this->request->getPost('catatan'));
         if (mb_strlen($catatan) > 100) {
             return redirect()->back()->with('error', 'Catatan racikan maksimal 100 karakter.');
         }
 
+        $layanan = (string) ($this->request->getPost('layanan') ?? 'Minum di Tempat');
+        if (! in_array($layanan, ['Minum di Tempat', 'Take Away'], true)) {
+            $layanan = 'Minum di Tempat';
+        }
+
+        $metodeRaw = (string) ($this->request->getPost('metode') ?? 'QRIS');
+        $metode    = strcasecmp(trim($metodeRaw), 'Tunai') === 0 ? 'Tunai' : 'QRIS';
+
         if (DbHelper::isReady()) {
-            $cart = session()->get('mock_cart') ?? [];
+            if ($mode === 'buy_now') {
+                $rawItem = session()->get('buy_now_item');
+                $cart    = is_array($rawItem) ? [$rawItem] : [];
+            } else {
+                $cart = session()->get('mock_cart') ?? [];
+            }
+
             if (empty($cart)) {
                 return redirect()->to('/pelanggan/katalog')->with('error', 'Keranjang Anda masih kosong.');
             }
@@ -74,19 +88,28 @@ class PesananController extends BaseController
             $nama        = (string) ($user['nama'] ?? 'Pelanggan');
 
             try {
-                $hasil = (new PesananService())->buatPesananMandiri($pelangganId, $nama, $cart, $catatan);
+                $hasil = (new PesananService())->buatPesananMandiri($pelangganId, $nama, $cart, $catatan, $layanan, $metode);
             } catch (Throwable $e) {
                 return redirect()->back()->with('error', $e->getMessage());
             }
 
-            session()->set('mock_cart', []);
+            if ($mode === 'buy_now') {
+                session()->remove('buy_now_item');
+            } else {
+                session()->set('mock_cart', []);
+            }
 
             return redirect()->to('/pelanggan/status/' . $hasil['nomor_pesanan'])
                 ->with('success', 'Pesanan ' . $hasil['nomor_pesanan'] . ' berhasil dibuat. Silakan selesaikan pembayaran di kasir.');
         }
 
         MockDataService::initSession();
-        $cart = MockDataService::getCart();
+        if ($mode === 'buy_now') {
+            $rawItem = session()->get('buy_now_item');
+            $cart    = is_array($rawItem) ? [$rawItem] : [];
+        } else {
+            $cart = MockDataService::getCart();
+        }
 
         if (empty($cart)) {
             return redirect()->to('/pelanggan/katalog')->with('error', 'Keranjang Anda masih kosong.');
@@ -130,7 +153,11 @@ class PesananController extends BaseController
 
         array_unshift($orders, $newOrder);
         session()->set('mock_orders', $orders);
-        session()->set('mock_cart', []);
+        if ($mode === 'buy_now') {
+            session()->remove('buy_now_item');
+        } else {
+            session()->set('mock_cart', []);
+        }
 
         return redirect()->to('/pelanggan/status/' . $kode)
             ->with('success', 'Pesanan ' . $kode . ' berhasil dibuat. Silakan selesaikan pembayaran.');
@@ -138,42 +165,84 @@ class PesananController extends BaseController
 
     public function status(?string $kodePesanan = null)
     {
+        $isListMode = ($kodePesanan === null || trim($kodePesanan) === '');
+
+        if ($isListMode) {
+            if (DbHelper::isReady()) {
+                $user        = session()->get('user');
+                $pelangganId = (int) ($user['id'] ?? 0);
+                $orders      = (new PesananService())->getPesananPelanggan($pelangganId, 50);
+            } else {
+                MockDataService::initSession();
+                $orders = MockDataService::getOrders();
+            }
+
+            $counts = [
+                'semua'       => count($orders),
+                'belum_bayar' => 0,
+                'diproses'    => 0,
+                'selesai'     => 0,
+                'dibatalkan'  => 0,
+            ];
+            foreach ($orders as $o) {
+                $key = UiHelper::orderStatusMeta($o)['key'];
+                if (isset($counts[$key])) {
+                    $counts[$key]++;
+                }
+            }
+
+            $allowedFilters = ['semua', 'belum_bayar', 'diproses', 'selesai', 'dibatalkan'];
+            $filter         = strtolower(trim((string) ($this->request->getGet('filter') ?? 'semua')));
+            if (! in_array($filter, $allowedFilters, true)) {
+                $filter = 'semua';
+            }
+
+            $filteredOrders = $filter === 'semua'
+                ? $orders
+                : array_values(array_filter(
+                    $orders,
+                    static fn(array $o): bool => UiHelper::orderStatusMeta($o)['key'] === $filter
+                ));
+
+            return view('pelanggan/pesanan', [
+                'title'     => 'Pesanan Saya — Pojok UKM Tanjung Gading',
+                'activeTab' => 'pesanan',
+                'orders'    => $filteredOrders,
+                'counts'    => $counts,
+                'filter'    => $filter,
+            ]);
+        }
+
         if (DbHelper::isReady()) {
             $user        = session()->get('user');
             $pelangganId = (int) ($user['id'] ?? 0);
-            $service     = new PesananService();
+            $order       = (new PesananService())->getPesananByNomor($kodePesanan);
 
-            if ($kodePesanan !== null && trim($kodePesanan) !== '') {
-                $order = $service->getPesananByNomor($kodePesanan);
-                if (! $order) {
-                    return redirect()->to('/pelanggan/status')->with('error', 'Pesanan "' . $kodePesanan . '" tidak ditemukan.');
-                }
+            if (! $order) {
+                return redirect()->to('/pelanggan/status')->with('error', 'Pesanan "' . $kodePesanan . '" tidak ditemukan.');
+            }
 
-                // BR-09 / FR-11: Pelanggan hanya boleh mengakses pesanannya sendiri
-                if ((int) ($order['dibuat_oleh_id'] ?? 0) !== $pelangganId) {
-                    (new LogAktivitasModel())->catat(
-                        $pelangganId,
-                        'AKSES_DITOLAK',
-                        'pesanan',
-                        (int) $order['id'],
-                        ['nomor_pesanan' => $kodePesanan, 'peran' => $user['role'] ?? 'PELANGGAN'],
-                        'Pelanggan mencoba mengakses pesanan milik akun lain (' . $kodePesanan . ')'
-                    );
+            // BR-09 / FR-11: Pelanggan hanya boleh mengakses pesanannya sendiri
+            if ((int) ($order['dibuat_oleh_id'] ?? 0) !== $pelangganId) {
+                (new LogAktivitasModel())->catat(
+                    $pelangganId,
+                    'AKSES_DITOLAK',
+                    'pesanan',
+                    (int) $order['id'],
+                    ['nomor_pesanan' => $kodePesanan, 'peran' => $user['role'] ?? 'PELANGGAN'],
+                    'Pelanggan mencoba mengakses pesanan milik akun lain (' . $kodePesanan . ')'
+                );
 
-                    return $this->response
-                        ->setStatusCode(403)
-                        ->setBody(view('errors/html/error_403', [
-                            'role' => $user['role'] ?? 'PELANGGAN',
-                            'path' => 'pelanggan/status/' . $kodePesanan,
-                        ]));
-                }
-            } else {
-                $orders = $service->getPesananPelanggan($pelangganId, 1);
-                $order  = $orders[0] ?? null;
+                return $this->response
+                    ->setStatusCode(403)
+                    ->setBody(view('errors/html/error_403', [
+                        'role' => $user['role'] ?? 'PELANGGAN',
+                        'path' => 'pelanggan/status/' . $kodePesanan,
+                    ]));
             }
 
             return view('pelanggan/status', [
-                'title'       => 'Status Pesanan — Pojok UKM Tanjung Gading',
+                'title'       => 'Detail Pesanan — Pojok UKM Tanjung Gading',
                 'topbarRight' => 'Detail pesanan',
                 'activeTab'   => 'pesanan',
                 'order'       => $order,
@@ -182,23 +251,99 @@ class PesananController extends BaseController
 
         MockDataService::initSession();
         $orders = MockDataService::getOrders();
-
-        $order = $orders[0] ?? null;
-        if ($kodePesanan !== null) {
-            foreach ($orders as $o) {
-                if ($o['kode'] === $kodePesanan) {
-                    $order = $o;
-                    break;
-                }
+        $order  = null;
+        foreach ($orders as $o) {
+            if ($o['kode'] === $kodePesanan) {
+                $order = $o;
+                break;
             }
         }
 
+        if (! $order) {
+            return redirect()->to('/pelanggan/status')->with('error', 'Pesanan "' . $kodePesanan . '" tidak ditemukan.');
+        }
+
         return view('pelanggan/status', [
-            'title'       => 'Status Pesanan — Pojok UKM Tanjung Gading',
+            'title'       => 'Detail Pesanan — Pojok UKM Tanjung Gading',
             'topbarRight' => 'Detail pesanan',
             'activeTab'   => 'pesanan',
             'order'       => $order,
         ]);
+    }
+
+    public function batal(string $kodePesanan)
+    {
+        $alasan = trim((string) ($this->request->getPost('alasan') ?? ''));
+        if ($alasan === '') {
+            $alasan = 'Dibatalkan sendiri oleh pelanggan';
+        }
+
+        if (DbHelper::isReady()) {
+            $user        = session()->get('user');
+            $pelangganId = (int) ($user['id'] ?? 0);
+            $service     = new PesananService();
+            $order       = $service->getPesananByNomor($kodePesanan);
+
+            if (! $order) {
+                return redirect()->to('/pelanggan/status')->with('error', 'Pesanan tidak ditemukan.');
+            }
+
+            if ((int) ($order['dibuat_oleh_id'] ?? 0) !== $pelangganId) {
+                (new LogAktivitasModel())->catat(
+                    $pelangganId,
+                    'AKSES_DITOLAK',
+                    'pesanan',
+                    (int) $order['id'],
+                    ['nomor_pesanan' => $kodePesanan, 'peran' => $user['role'] ?? 'PELANGGAN'],
+                    'Pelanggan mencoba membatalkan pesanan milik akun lain (' . $kodePesanan . ')'
+                );
+
+                return $this->response
+                    ->setStatusCode(403)
+                    ->setBody(view('errors/html/error_403', [
+                        'role' => $user['role'] ?? 'PELANGGAN',
+                        'path' => 'pelanggan/status/' . $kodePesanan . '/batal',
+                    ]));
+            }
+
+            try {
+                $service->batalkanPesananPelanggan((int) $order['id'], $pelangganId, $alasan);
+            } catch (Throwable $e) {
+                return redirect()->to('/pelanggan/status/' . $kodePesanan)->with('error', $e->getMessage());
+            }
+
+            return redirect()->to('/pelanggan/status/' . $kodePesanan)
+                ->with('success', 'Pesanan ' . $kodePesanan . ' berhasil dibatalkan.');
+        }
+
+        MockDataService::initSession();
+        $orders = MockDataService::getOrders();
+        $found  = false;
+
+        foreach ($orders as &$o) {
+            if ($o['kode'] === $kodePesanan) {
+                if (($o['status_bayar'] ?? '') === 'Lunas' || ($o['status_bar'] ?? '') === 'Dibatalkan') {
+                    return redirect()->to('/pelanggan/status/' . $kodePesanan)
+                        ->with('error', 'Pesanan ini tidak dapat dibatalkan.');
+                }
+                $o['status_bar']        = 'Dibatalkan';
+                $o['alasan_pembatalan'] = $alasan;
+                $found                  = true;
+                break;
+            }
+        }
+        unset($o);
+
+        if (! $found) {
+            return redirect()->to('/pelanggan/status')->with('error', 'Pesanan tidak ditemukan.');
+        }
+
+        session()->set('mock_orders', $orders);
+        $user = session()->get('user');
+        MockDataService::addAudit(($user['nama'] ?? 'Pelanggan') . ' / PELANGGAN', 'Batalkan Pesanan Sendiri', $kodePesanan . ' (' . $alasan . ')');
+
+        return redirect()->to('/pelanggan/status/' . $kodePesanan)
+            ->with('success', 'Pesanan ' . $kodePesanan . ' berhasil dibatalkan.');
     }
 
     public function akun()
@@ -206,7 +351,7 @@ class PesananController extends BaseController
         if (DbHelper::isReady()) {
             $user        = session()->get('user') ?? ['id' => 0, 'nama' => 'Pelanggan', 'username' => 'pelanggan', 'role' => 'PELANGGAN'];
             $pelangganId = (int) ($user['id'] ?? 0);
-            $orders      = (new PesananService())->getPesananPelanggan($pelangganId, 10);
+            $orders      = (new PesananService())->getPesananPelanggan($pelangganId, 3);
 
             return view('pelanggan/akun', [
                 'title'       => 'Akun Pelanggan — Pojok UKM Tanjung Gading',
@@ -219,7 +364,7 @@ class PesananController extends BaseController
 
         MockDataService::initSession();
         $user   = session()->get('user') ?? ['nama' => 'Pelanggan', 'username' => 'pelanggan', 'role' => 'PELANGGAN'];
-        $orders = array_slice(MockDataService::getOrders(), 0, 5);
+        $orders = array_slice(MockDataService::getOrders(), 0, 3);
 
         return view('pelanggan/akun', [
             'title'       => 'Akun Pelanggan — Pojok UKM Tanjung Gading',
@@ -228,5 +373,51 @@ class PesananController extends BaseController
             'user'        => $user,
             'orders'      => $orders,
         ]);
+    }
+
+    private function validateCartItems(array $rawItems): array
+    {
+        if (empty($rawItems)) {
+            return [];
+        }
+
+        $valid = [];
+        if (DbHelper::isReady()) {
+            $menuModel = new MenuModel();
+            foreach ($rawItems as $item) {
+                $m = $menuModel->find((int) ($item['menu_id'] ?? 0));
+                if ($m && DbHelper::toBool($m['aktif'])) {
+                    $valid[] = [
+                        'menu_id' => (int) $m['menu_id'],
+                        'nama'    => $m['nama'],
+                        'harga'   => (int) $m['harga'],
+                        'qty'     => max(1, min(99, (int) ($item['qty'] ?? 1))),
+                        'catatan' => (string) ($item['catatan'] ?? ''),
+                    ];
+                }
+            }
+            return $valid;
+        }
+
+        MockDataService::initSession();
+        $menusById = [];
+        foreach (MockDataService::getMenus() as $m) {
+            if (! empty($m['aktif'])) {
+                $menusById[(int) $m['id']] = $m;
+            }
+        }
+        foreach ($rawItems as $item) {
+            $m = $menusById[(int) ($item['menu_id'] ?? 0)] ?? null;
+            if ($m) {
+                $valid[] = [
+                    'menu_id' => (int) $m['id'],
+                    'nama'    => $m['nama'],
+                    'harga'   => (int) $m['harga'],
+                    'qty'     => max(1, min(99, (int) ($item['qty'] ?? 1))),
+                    'catatan' => (string) ($item['catatan'] ?? ''),
+                ];
+            }
+        }
+        return $valid;
     }
 }

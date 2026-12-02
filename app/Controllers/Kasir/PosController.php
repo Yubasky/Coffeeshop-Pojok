@@ -92,7 +92,10 @@ class PosController extends BaseController
         if ($pelanggan === '') {
             $pelanggan = 'Pelanggan langsung';
         }
-        $layanan   = (string) ($this->request->getPost('layanan') ?? 'Minum di Tempat');
+        $layanan = (string) ($this->request->getPost('layanan') ?? 'Minum di Tempat');
+        if (! in_array($layanan, ['Minum di Tempat', 'Take Away'], true)) {
+            $layanan = 'Minum di Tempat';
+        }
         $catatan   = trim((string) $this->request->getPost('catatan'));
         $itemsJson = (string) $this->request->getPost('items_json');
         $items     = json_decode($itemsJson, true);
@@ -110,7 +113,7 @@ class PosController extends BaseController
             $kasirId = (int) ($user['id'] ?? 0);
 
             try {
-                $hasil = (new PesananService())->buatPesananKasir($kasirId, $pelanggan, $items, $catatan);
+                $hasil = (new PesananService())->buatPesananKasir($kasirId, $pelanggan, $items, $catatan, $layanan, 'Tunai');
             } catch (Throwable $e) {
                 return redirect()->back()->with('error', $e->getMessage());
             }

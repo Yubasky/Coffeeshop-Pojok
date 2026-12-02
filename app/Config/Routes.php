@@ -18,12 +18,14 @@ $routes->get('menu/gambar/(:num)', 'MediaController::menuGambar/$1');
 // Pelanggan (FR-05 - FR-07)
 $routes->group('pelanggan', ['filter' => ['auth', 'role:PELANGGAN']], static function ($routes) {
     $routes->get('katalog', 'Pelanggan\KatalogController::index');
+    $routes->get('menu/(:num)', 'Pelanggan\KatalogController::detail/$1');
     $routes->post('keranjang/tambah', 'Pelanggan\KatalogController::addToCart');
     $routes->post('keranjang/update', 'Pelanggan\KatalogController::updateCart');
     $routes->get('checkout', 'Pelanggan\PesananController::checkout');
     $routes->post('checkout', 'Pelanggan\PesananController::store');
     $routes->get('status', 'Pelanggan\PesananController::status');
     $routes->get('status/(:segment)', 'Pelanggan\PesananController::status/$1');
+    $routes->post('status/(:segment)/batal', 'Pelanggan\PesananController::batal/$1');
     $routes->get('akun', 'Pelanggan\PesananController::akun');
 });
 

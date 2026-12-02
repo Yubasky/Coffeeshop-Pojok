@@ -56,7 +56,25 @@ class MockDataService
     public static function getMenus(): array
     {
         self::initSession();
-        return session()->get('mock_menus') ?? [];
+        $menus = session()->get('mock_menus') ?? [];
+
+        $defaultsById   = [];
+        $defaultsByName = [];
+        foreach (self::defaultMenus() as $def) {
+            $defaultsById[$def['id']]                 = $def['deskripsi'];
+            $defaultsByName[strtolower($def['nama'])] = $def['deskripsi'];
+        }
+
+        foreach ($menus as &$m) {
+            if (! isset($m['deskripsi']) || trim((string) $m['deskripsi']) === '') {
+                $m['deskripsi'] = $defaultsById[$m['id'] ?? 0]
+                    ?? $defaultsByName[strtolower((string) ($m['nama'] ?? ''))]
+                    ?? '';
+            }
+        }
+        unset($m);
+
+        return $menus;
     }
 
     public static function getOrders(): array
@@ -145,29 +163,29 @@ class MockDataService
     {
         $raw = [
             // 13 KOPI
-            ['id' => 1,  'nama' => 'Kopi Susu Gading',     'kategori' => 'KOPI',     'harga' => 18000, 'aktif' => true],
-            ['id' => 2,  'nama' => 'Americano',            'kategori' => 'KOPI',     'harga' => 15000, 'aktif' => true],
-            ['id' => 3,  'nama' => 'Cappuccino',           'kategori' => 'KOPI',     'harga' => 22000, 'aktif' => true],
-            ['id' => 4,  'nama' => 'Kopi Susu Aren',       'kategori' => 'KOPI',     'harga' => 20000, 'aktif' => true],
-            ['id' => 5,  'nama' => 'Caramel Macchiato',    'kategori' => 'KOPI',     'harga' => 24000, 'aktif' => true],
-            ['id' => 6,  'nama' => 'Caffe Latte',          'kategori' => 'KOPI',     'harga' => 22000, 'aktif' => true],
-            ['id' => 7,  'nama' => 'Espresso Double',      'kategori' => 'KOPI',     'harga' => 14000, 'aktif' => true],
-            ['id' => 8,  'nama' => 'Mochaccino',           'kategori' => 'KOPI',     'harga' => 23000, 'aktif' => true],
-            ['id' => 9,  'nama' => 'Hazelnut Latte',       'kategori' => 'KOPI',     'harga' => 24000, 'aktif' => true],
-            ['id' => 10, 'nama' => 'Vanilla Latte',        'kategori' => 'KOPI',     'harga' => 23000, 'aktif' => true],
-            ['id' => 11, 'nama' => 'V60 Manual Brew',      'kategori' => 'KOPI',     'harga' => 20000, 'aktif' => true],
-            ['id' => 12, 'nama' => 'Vietnam Drip',         'kategori' => 'KOPI',     'harga' => 17000, 'aktif' => true],
-            ['id' => 13, 'nama' => 'Kopi Tubruk Gading',   'kategori' => 'KOPI',     'harga' => 12000, 'aktif' => false],
+            ['id' => 1,  'nama' => 'Kopi Susu Gading',     'kategori' => 'KOPI',     'harga' => 18000, 'aktif' => true,  'deskripsi' => 'Es kopi susu signature Pojok UKM Tanjung Gading dengan racikan creamy.'],
+            ['id' => 2,  'nama' => 'Americano',            'kategori' => 'KOPI',     'harga' => 15000, 'aktif' => true,  'deskripsi' => 'Double shot espresso dengan air mineral, tersedia dingin atau panas.'],
+            ['id' => 3,  'nama' => 'Cappuccino',           'kategori' => 'KOPI',     'harga' => 22000, 'aktif' => true,  'deskripsi' => 'Keseimbangan espresso, susu segar, dan lapisan foam tebal.'],
+            ['id' => 4,  'nama' => 'Kopi Susu Aren',       'kategori' => 'KOPI',     'harga' => 20000, 'aktif' => true,  'deskripsi' => 'Perpaduan espresso, susu segar, dan gula aren asli Nusantara.'],
+            ['id' => 5,  'nama' => 'Caramel Macchiato',    'kategori' => 'KOPI',     'harga' => 24000, 'aktif' => true,  'deskripsi' => 'Espresso dengan sirup vanila, susu segar, dan saus karamel.'],
+            ['id' => 6,  'nama' => 'Caffe Latte',          'kategori' => 'KOPI',     'harga' => 22000, 'aktif' => true,  'deskripsi' => 'Espresso lembut yang dipadukan dengan steamed fresh milk.'],
+            ['id' => 7,  'nama' => 'Espresso Double',      'kategori' => 'KOPI',     'harga' => 14000, 'aktif' => true,  'deskripsi' => 'Ekstraksi ganda biji kopi house blend dengan crema tebal.'],
+            ['id' => 8,  'nama' => 'Mochaccino',           'kategori' => 'KOPI',     'harga' => 23000, 'aktif' => true,  'deskripsi' => 'Kombinasi espresso, dark chocolate, dan susu segar.'],
+            ['id' => 9,  'nama' => 'Hazelnut Latte',       'kategori' => 'KOPI',     'harga' => 24000, 'aktif' => true,  'deskripsi' => 'Kopi susu dengan aroma sirup hazelnut panggang yang harum.'],
+            ['id' => 10, 'nama' => 'Vanilla Latte',        'kategori' => 'KOPI',     'harga' => 23000, 'aktif' => true,  'deskripsi' => 'Espresso dan susu segar dengan sentuhan sirup vanilla lembut.'],
+            ['id' => 11, 'nama' => 'V60 Manual Brew',      'kategori' => 'KOPI',     'harga' => 20000, 'aktif' => true,  'deskripsi' => 'Seduhan manual biji kopi single origin Arabika Gayo.'],
+            ['id' => 12, 'nama' => 'Vietnam Drip',         'kategori' => 'KOPI',     'harga' => 17000, 'aktif' => true,  'deskripsi' => 'Kopi tetes khas Vietnam dengan susu kental manis.'],
+            ['id' => 13, 'nama' => 'Kopi Tubruk Gading',   'kategori' => 'KOPI',     'harga' => 12000, 'aktif' => false, 'deskripsi' => 'Kopi hitam seduh tradisional (nonaktif sementara untuk demo filter aktif).'],
             // 9 NON_KOPI
-            ['id' => 14, 'nama' => 'Cokelat Susu',         'kategori' => 'NON_KOPI', 'harga' => 20000, 'aktif' => true],
-            ['id' => 15, 'nama' => 'Matcha Latte',         'kategori' => 'NON_KOPI', 'harga' => 22000, 'aktif' => true],
-            ['id' => 16, 'nama' => 'Red Velvet Latte',     'kategori' => 'NON_KOPI', 'harga' => 22000, 'aktif' => true],
-            ['id' => 17, 'nama' => 'Taro Milk',            'kategori' => 'NON_KOPI', 'harga' => 20000, 'aktif' => true],
-            ['id' => 18, 'nama' => 'Thai Tea Original',    'kategori' => 'NON_KOPI', 'harga' => 18000, 'aktif' => true],
-            ['id' => 19, 'nama' => 'Lemon Tea Segar',      'kategori' => 'NON_KOPI', 'harga' => 15000, 'aktif' => true],
-            ['id' => 20, 'nama' => 'Lychee Tea',           'kategori' => 'NON_KOPI', 'harga' => 18000, 'aktif' => true],
-            ['id' => 21, 'nama' => 'Klepon Latte',         'kategori' => 'NON_KOPI', 'harga' => 21000, 'aktif' => true],
-            ['id' => 22, 'nama' => 'Susu Segar Pandan',    'kategori' => 'NON_KOPI', 'harga' => 16000, 'aktif' => true],
+            ['id' => 14, 'nama' => 'Cokelat Susu',         'kategori' => 'NON_KOPI', 'harga' => 20000, 'aktif' => true,  'deskripsi' => 'Cokelat dark creamy kaya rasa yang disajikan dingin maupun hangat.'],
+            ['id' => 15, 'nama' => 'Matcha Latte',         'kategori' => 'NON_KOPI', 'harga' => 22000, 'aktif' => true,  'deskripsi' => 'Minuman teh hijau Uji Matcha Jepang pilihan dengan susu segar.'],
+            ['id' => 16, 'nama' => 'Red Velvet Latte',     'kategori' => 'NON_KOPI', 'harga' => 22000, 'aktif' => true,  'deskripsi' => 'Minuman non-kopi manis dan lembut dengan rasa khas Red Velvet.'],
+            ['id' => 17, 'nama' => 'Taro Milk',            'kategori' => 'NON_KOPI', 'harga' => 20000, 'aktif' => true,  'deskripsi' => 'Minuman susu rasa talas ungu creamy yang menyegarkan.'],
+            ['id' => 18, 'nama' => 'Thai Tea Original',    'kategori' => 'NON_KOPI', 'harga' => 18000, 'aktif' => true,  'deskripsi' => 'Teh Thailand autentik dengan susu evaporasi dan kental manis.'],
+            ['id' => 19, 'nama' => 'Lemon Tea Segar',      'kategori' => 'NON_KOPI', 'harga' => 15000, 'aktif' => true,  'deskripsi' => 'Seduhan teh hitam pilihan dengan perasan lemon segar.'],
+            ['id' => 20, 'nama' => 'Lychee Tea',           'kategori' => 'NON_KOPI', 'harga' => 18000, 'aktif' => true,  'deskripsi' => 'Es teh manis beraroma buah leci dengan topping buah leci.'],
+            ['id' => 21, 'nama' => 'Klepon Latte',         'kategori' => 'NON_KOPI', 'harga' => 21000, 'aktif' => true,  'deskripsi' => 'Minuman susu pandan wangi dengan manisnya gula merah.'],
+            ['id' => 22, 'nama' => 'Susu Segar Pandan',    'kategori' => 'NON_KOPI', 'harga' => 16000, 'aktif' => true,  'deskripsi' => 'Susu segar dingin dengan sirup daun pandan alami.'],
         ];
 
         return array_map(static function (array $m): array {
