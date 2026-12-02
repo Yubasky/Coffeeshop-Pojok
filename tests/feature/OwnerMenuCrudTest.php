@@ -28,10 +28,17 @@ final class OwnerMenuCrudTest extends CIUnitTestCase
 
         $result->assertOK();
         $result->assertSee('Tambah Menu Baru');
-        $result->assertSee('Edit Menu');
+        $result->assertSee('Detail Menu');
+        $result->assertSee('Komposisi Resep');
         $result->assertSee('Hapus Menu');
+        $result->assertSee('Simpan Perubahan');
         $result->assertSee('Tersimpan di database');
-        $this->assertStringContainsString('enctype="multipart/form-data"', $result->getBody());
+        $body = $result->getBody();
+        $this->assertStringContainsString('enctype="multipart/form-data"', $body);
+        $this->assertStringContainsString('class="switch-slider"', $body);
+        $this->assertStringContainsString('openEditMenuModal(', $body);
+        $this->assertStringNotContainsString('Kelola Resep (', $body);
+        $this->assertStringNotContainsString('resep-editor-', $body);
     }
 
     public function testOwnerCanAddEditAndDeleteMenuInMockMode(): void

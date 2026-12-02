@@ -478,7 +478,7 @@ class MenuController extends BaseController
             'Menambah bahan "' . $bahan['nama'] . '" (' . $jumlah . ' ' . $bahan['satuan'] . ') ke resep ' . $menu['nama']
         );
 
-        return redirect()->to('/owner/menu#resep-' . $menuId)
+        return redirect()->to('/owner/menu?edit=' . $menuId . '&tab=resep')
             ->with('success', 'Bahan "' . $bahan['nama'] . '" ditambahkan ke resep "' . $menu['nama'] . '".');
     }
 
@@ -514,7 +514,7 @@ class MenuController extends BaseController
             'Mengubah takaran resep #' . $resepId . ' menjadi ' . round($jumlah, 2)
         );
 
-        return redirect()->to('/owner/menu#resep-' . $menuId)
+        return redirect()->to('/owner/menu?edit=' . $menuId . '&tab=resep')
             ->with('success', 'Takaran resep berhasil diperbarui.');
     }
 
@@ -542,7 +542,7 @@ class MenuController extends BaseController
             'Menghapus komponen bahan dari resep menu #' . $menuId
         );
 
-        return redirect()->to('/owner/menu#resep-' . $menuId)
+        return redirect()->to('/owner/menu?edit=' . $menuId . '&tab=resep')
             ->with('success', 'Komponen bahan dihapus dari resep.');
     }
 
