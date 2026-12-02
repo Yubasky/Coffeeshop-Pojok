@@ -20,12 +20,22 @@ class StokController extends BaseController
     {
         $search  = trim((string) $this->request->getGet('q'));
         $tab     = (string) ($this->request->getGet('tab') ?? 'daftar');
-        $mode    = (string) ($this->request->getGet('mode') ?? 'darurat');
+        $modeRaw = (string) ($this->request->getGet('mode') ?? 'awal');
+        $mode    = in_array($modeRaw, ['awal', 'darurat', 'tutup'], true) ? $modeRaw : 'awal';
         $user    = session()->get('user');
         $isOwner = ($user['role'] ?? '') === 'OWNER';
 
         if (DbHelper::isReady()) {
             [$bahan, $mutasi] = $this->loadFromDatabase($search);
+
+            if (! $isOwner && $mode === 'darurat') {
+                usort($bahan, static function (array $a, array $b): int {
+                    $rank = ['Habis' => 0, 'Kritis' => 1, 'Menipis' => 2, 'Aman' => 3];
+                    $ra   = $rank[$a['status']] ?? 4;
+                    $rb   = $rank[$b['status']] ?? 4;
+                    return $ra !== $rb ? ($ra <=> $rb) : ($a['id'] <=> $b['id']);
+                });
+            }
 
             return view('stok/index', [
                 'title'     => 'Stok Bahan Baku — Pojok UKM Tanjung Gading',
@@ -50,14 +60,30 @@ class StokController extends BaseController
             return true;
         });
 
+        $mockMutasi = MockDataService::getMutasi();
+        $bahanEnriched = array_map(static function (array $b) use ($mockMutasi): array {
+            $stok = (float) ($b['stok'] ?? 0);
+            $min  = (float) ($b['minimum'] ?? 1000);
+            $b['status']             = $stok <= 0 ? 'Habis' : ($stok <= ($min * 0.4) ? 'Kritis' : ($stok < $min ? 'Menipis' : 'Aman'));
+            $b['menu_list']          = [];
+            $b['menu_count']         = 0;
+            $b['menu_preview']       = (string) ($b['menu_terkait'] ?? '-');
+            $b['estimasi_porsi_min'] = null;
+            $b['riwayat_bahan']      = array_values(array_filter(
+                $mockMutasi,
+                static fn(array $m): bool => stripos((string) ($m['keterangan'] ?? ''), (string) $b['nama']) !== false
+            ));
+            return $b;
+        }, array_values($bahan));
+
         return view('stok/index', [
             'title'     => 'Stok Bahan Baku — Pojok UKM Tanjung Gading',
             'activeNav' => 'stok',
             'staffTab'  => 'stok',
             'isOwner'   => $isOwner,
             'shift'     => MockDataService::getShift(),
-            'bahan'     => array_values($bahan),
-            'mutasi'    => MockDataService::getMutasi(),
+            'bahan'     => $bahanEnriched,
+            'mutasi'    => $mockMutasi,
             'search'    => $search,
             'tab'       => $tab,
             'mode'      => $mode,
@@ -149,17 +175,28 @@ class StokController extends BaseController
             }
 
             $menuModel   = new MenuModel();
+            $logModel    = new LogAktivitasModel();
             $resepMenus  = (new ResepMenuModel())->getMenusByBahan($id);
             $offCount    = 0;
             $now         = date('Y-m-d H:i:sP');
+            $userId      = isset($user['id']) ? (int) $user['id'] : null;
 
             if (! empty($resepMenus)) {
                 foreach ($resepMenus as $rm) {
                     if (DbHelper::toBool($rm['aktif'])) {
-                        $menuModel->update((int) $rm['menu_id'], [
+                        $mid = (int) $rm['menu_id'];
+                        $menuModel->update($mid, [
                             'aktif'            => 'false',
                             'waktu_diperbarui' => $now,
                         ]);
+                        $logModel->catat(
+                            $userId,
+                            'NONAKTIF_MENU_DARURAT',
+                            'menu',
+                            $mid,
+                            ['nama' => $rm['nama'], 'bahan' => $b['nama']],
+                            'Menu "' . $rm['nama'] . '" dinonaktifkan darurat karena bahan "' . $b['nama'] . '" habis/terkendala'
+                        );
                         $offCount++;
                     }
                 }
@@ -170,14 +207,23 @@ class StokController extends BaseController
                 foreach ($menus as $m) {
                     $hay = strtolower($m['nama'] . ' ' . UiHelper::bahanUtamaForMenu($m['nama'], $m['kategori']));
                     if (str_contains($hay, $kw)) {
-                        $menuModel->update((int) $m['menu_id'], ['aktif' => 'false', 'waktu_diperbarui' => $now]);
+                        $mid = (int) $m['menu_id'];
+                        $menuModel->update($mid, ['aktif' => 'false', 'waktu_diperbarui' => $now]);
+                        $logModel->catat(
+                            $userId,
+                            'NONAKTIF_MENU_DARURAT',
+                            'menu',
+                            $mid,
+                            ['nama' => $m['nama'], 'bahan' => $b['nama']],
+                            'Menu "' . $m['nama'] . '" dinonaktifkan darurat karena bahan "' . $b['nama'] . '" habis/terkendala'
+                        );
                         $offCount++;
                     }
                 }
             }
 
-            (new LogAktivitasModel())->catat(
-                isset($user['id']) ? (int) $user['id'] : null,
+            $logModel->catat(
+                $userId,
                 'NONAKTIF_MENU_DARURAT',
                 'bahan_baku',
                 $id,
@@ -319,9 +365,13 @@ class StokController extends BaseController
 
     public function koreksi(int $id)
     {
-        $delta      = (float) $this->request->getPost('delta');
-        $jenis      = strtoupper(trim((string) ($this->request->getPost('jenis_perubahan') ?? 'PENYESUAIAN')));
-        $keterangan = trim((string) $this->request->getPost('keterangan'));
+        $delta        = (float) $this->request->getPost('delta');
+        $jenis        = strtoupper(trim((string) ($this->request->getPost('jenis_perubahan') ?? 'PENYESUAIAN')));
+        $keterangan   = trim((string) $this->request->getPost('keterangan'));
+        $redirectMode = (string) ($this->request->getPost('redirect_mode') ?? '');
+        $redirectUrl  = in_array($redirectMode, ['awal', 'darurat', 'tutup'], true)
+            ? '/stok?mode=' . $redirectMode
+            : '/stok';
 
         if (DbHelper::isReady()) {
             $user = session()->get('user');
@@ -337,7 +387,16 @@ class StokController extends BaseController
                 return redirect()->back()->with('error', $e->getMessage());
             }
 
-            return redirect()->to('/stok')->with('success', 'Mutasi stok "' . $hasil['nama'] . '" berhasil dicatat.');
+            $msg = 'Stok "' . $hasil['nama'] . '" diperbarui menjadi '
+                . number_format((float) $hasil['stok_baru'], 2, ',', '.') . ' ' . $hasil['satuan'] . '.';
+            if (! empty($hasil['menu_dinonaktifkan'])) {
+                $msg .= ' Menu otomatis dinonaktifkan karena stok kurang: ' . implode(', ', $hasil['menu_dinonaktifkan']) . '.';
+            }
+            if (! empty($hasil['menu_diaktifkan'])) {
+                $msg .= ' Menu otomatis tersedia kembali setelah restock: ' . implode(', ', $hasil['menu_diaktifkan']) . '.';
+            }
+
+            return redirect()->to($redirectUrl)->with('success', $msg);
         }
 
         MockDataService::initSession();
@@ -347,9 +406,11 @@ class StokController extends BaseController
         foreach ($bahan as &$b) {
             if ($b['id'] === $id) {
                 $b['stok']   = max(0, $b['stok'] + $delta);
-                $b['status'] = $b['stok'] <= ($b['minimum'] * 0.4)
-                    ? 'Kritis'
-                    : ($b['stok'] < $b['minimum'] ? 'Menipis' : 'Aman');
+                $b['status'] = $b['stok'] <= 0
+                    ? 'Habis'
+                    : ($b['stok'] <= ($b['minimum'] * 0.4)
+                        ? 'Kritis'
+                        : ($b['stok'] < $b['minimum'] ? 'Menipis' : 'Aman'));
                 $namaBahan   = $b['nama'];
                 $satuan      = $b['satuan'];
                 break;
@@ -369,35 +430,170 @@ class StokController extends BaseController
         ]);
         session()->set('mock_mutasi', $mutasi);
 
-        return redirect()->to('/stok')->with('success', 'Stok "' . $namaBahan . '" berhasil dikoreksi.');
+        return redirect()->to($redirectUrl)->with('success', 'Stok "' . $namaBahan . '" berhasil diperbarui.');
+    }
+
+    public function opnameFisik(int $id)
+    {
+        $stokFisik  = (float) $this->request->getPost('stok_fisik');
+        $keterangan = trim((string) $this->request->getPost('keterangan'));
+
+        if ($stokFisik < 0) {
+            return redirect()->to('/stok?mode=tutup')->with('error', 'Jumlah stok fisik tidak boleh negatif.');
+        }
+
+        if (DbHelper::isReady()) {
+            $user = session()->get('user');
+            try {
+                $hasil = (new StokService())->opnameFisik(
+                    $id,
+                    $stokFisik,
+                    (int) ($user['id'] ?? 1),
+                    $keterangan !== '' ? $keterangan : null
+                );
+            } catch (Throwable $e) {
+                return redirect()->to('/stok?mode=tutup')->with('error', $e->getMessage());
+            }
+
+            if ((float) $hasil['selisih'] == 0.0) {
+                $msg = 'Opname fisik "' . $hasil['nama'] . '" sesuai dengan stok sistem ('
+                    . number_format((float) $hasil['stok_baru'], 2, ',', '.') . ' ' . $hasil['satuan'] . ').';
+            } else {
+                $sign = $hasil['selisih'] > 0 ? '+' : '';
+                $msg  = 'Opname fisik "' . $hasil['nama'] . '" dicatat (selisih ' . $sign
+                    . number_format((float) $hasil['selisih'], 2, ',', '.') . ' ' . $hasil['satuan']
+                    . ', stok kini ' . number_format((float) $hasil['stok_baru'], 2, ',', '.') . ' ' . $hasil['satuan'] . ').';
+            }
+            if (! empty($hasil['menu_dinonaktifkan'])) {
+                $msg .= ' Menu otomatis dinonaktifkan: ' . implode(', ', $hasil['menu_dinonaktifkan']) . '.';
+            }
+            if (! empty($hasil['menu_diaktifkan'])) {
+                $msg .= ' Menu otomatis aktif kembali: ' . implode(', ', $hasil['menu_diaktifkan']) . '.';
+            }
+
+            return redirect()->to('/stok?mode=tutup')->with('success', $msg);
+        }
+
+        MockDataService::initSession();
+        $bahan     = MockDataService::getBahan();
+        $namaBahan = '';
+        $satuan    = '';
+        $selisih   = 0.0;
+        foreach ($bahan as &$b) {
+            if ($b['id'] === $id) {
+                $selisih     = round($stokFisik - (float) $b['stok'], 2);
+                $b['stok']   = round($stokFisik, 2);
+                $b['status'] = $b['stok'] <= 0 ? 'Habis' : ($b['stok'] <= ($b['minimum'] * 0.4) ? 'Kritis' : ($b['stok'] < $b['minimum'] ? 'Menipis' : 'Aman'));
+                $namaBahan   = $b['nama'];
+                $satuan      = $b['satuan'];
+                break;
+            }
+        }
+        unset($b);
+        session()->set('mock_bahan', $bahan);
+
+        $user   = session()->get('user');
+        $mutasi = MockDataService::getMutasi();
+        array_unshift($mutasi, [
+            'waktu'      => date('d M · H.i') . ' WIB',
+            'keterangan' => $namaBahan . ' opname fisik -> ' . $stokFisik . ' ' . $satuan . ' (selisih ' . ($selisih >= 0 ? '+' : '') . $selisih . ')',
+            'sumber'     => 'PENYESUAIAN · Opname Tutup Shift' . ($keterangan !== '' ? ' · ' . $keterangan : ''),
+            'pelaku'     => $user['nama'] ?? 'Staf',
+        ]);
+        session()->set('mock_mutasi', $mutasi);
+
+        return redirect()->to('/stok?mode=tutup')->with('success', 'Opname fisik "' . $namaBahan . '" berhasil dicatat.');
     }
 
     private function loadFromDatabase(string $search): array
     {
+        (new StokService())->sinkronkanKetersediaanMenu(null, null, false);
+
         $bahanModel = new BahanBakuModel();
         if ($search !== '') {
             $bahanModel->where('nama ILIKE', '%' . $search . '%');
         }
-        $bahanRows    = $bahanModel->orderBy('bahan_baku_id', 'ASC')->findAll();
-        $menuNamesMap = (new ResepMenuModel())->getMenuNamesGroupedByBahan();
+        $bahanRows       = $bahanModel->orderBy('bahan_baku_id', 'ASC')->findAll();
+        $resepDetailMap  = (new ResepMenuModel())->getResepDetailGroupedByBahan();
+        $mutasiByBahanDb = (new RiwayatStokModel())->getMutasiGroupedByBahan(10);
 
-        $bahan = array_map(static function (array $b) use ($menuNamesMap): array {
+        $bahan = array_map(static function (array $b) use ($resepDetailMap, $mutasiByBahanDb): array {
             $bid     = (int) $b['bahan_baku_id'];
             $stok    = (float) $b['stok_terkini'];
             $minimum = NavStatsService::ambangMinimum((string) $b['satuan']);
-            $status  = $stok <= ($minimum * 0.4) ? 'Kritis' : ($stok < $minimum ? 'Menipis' : 'Aman');
+            $status  = $stok <= 0
+                ? 'Habis'
+                : ($stok <= ($minimum * 0.4) ? 'Kritis' : ($stok < $minimum ? 'Menipis' : 'Aman'));
             $kw      = self::keywordForBahan($b['nama']);
-            $menus   = $menuNamesMap[$bid] ?? [];
+
+            $rawMenus        = $resepDetailMap[$bid] ?? [];
+            $menuList        = [];
+            $menuNames       = [];
+            $estimasiMin     = null;
+            $adaMenuKurang   = false;
+
+            foreach ($rawMenus as $rm) {
+                $takaran = (float) $rm['jumlah_dibutuhkan'];
+                $porsi   = $takaran > 0 ? (int) floor($stok / $takaran) : null;
+                $cukup   = $takaran <= 0 || $stok >= $takaran;
+                if (! $cukup) {
+                    $adaMenuKurang = true;
+                }
+                if ($porsi !== null) {
+                    $estimasiMin = $estimasiMin === null ? $porsi : min($estimasiMin, $porsi);
+                }
+                $menuNames[] = $rm['nama'];
+                $menuList[]  = [
+                    'menu_id'        => (int) $rm['menu_id'],
+                    'nama'           => $rm['nama'],
+                    'kategori'       => $rm['kategori'],
+                    'aktif'          => (bool) $rm['aktif'],
+                    'takaran'        => $takaran,
+                    'estimasi_porsi' => $porsi,
+                    'stok_cukup'     => $cukup,
+                ];
+            }
+
+            if ($adaMenuKurang && $status !== 'Habis') {
+                $status = 'Kritis';
+            }
+
+            $menuCount = count($menuNames);
+            if ($menuCount === 0) {
+                $menuPreview = 'Belum terhubung ke resep';
+            } elseif ($menuCount <= 2) {
+                $menuPreview = implode(', ', $menuNames);
+            } else {
+                $menuPreview = implode(', ', array_slice($menuNames, 0, 2)) . ', +' . ($menuCount - 2) . ' lainnya';
+            }
+
+            $riwayatBahan = array_map(static function (array $rm): array {
+                $delta = (float) $rm['jumlah_perubahan'];
+                $sign  = $delta > 0 ? '+' : '';
+                return [
+                    'waktu'      => date('d M · H.i', strtotime((string) $rm['waktu_dibuat'])) . ' WIB',
+                    'jenis'      => (string) $rm['jenis_perubahan'],
+                    'delta'      => $delta,
+                    'delta_text' => $sign . rtrim(rtrim(number_format($delta, 2, ',', '.'), '0'), ',') . ' ' . ($rm['satuan'] ?? ''),
+                    'keterangan' => (string) ($rm['keterangan'] ?? '-'),
+                    'pelaku'     => (string) ($rm['nama_pengguna'] ?? 'Sistem'),
+                ];
+            }, $mutasiByBahanDb[$bid] ?? []);
 
             return [
-                'id'           => $bid,
-                'nama'         => $b['nama'],
-                'stok'         => $stok,
-                'minimum'      => $minimum,
-                'satuan'       => $b['satuan'],
-                'status'       => $status,
-                'menu_terkait' => ! empty($menus) ? implode(', ', $menus) : '-',
-                'keyword'      => $kw,
+                'id'                 => $bid,
+                'nama'               => $b['nama'],
+                'stok'               => $stok,
+                'minimum'            => $minimum,
+                'satuan'             => $b['satuan'],
+                'status'             => $status,
+                'menu_terkait'       => ! empty($menuNames) ? implode(', ', $menuNames) : '-',
+                'menu_preview'       => $menuPreview,
+                'menu_count'         => $menuCount,
+                'menu_list'          => $menuList,
+                'estimasi_porsi_min' => $estimasiMin,
+                'riwayat_bahan'      => $riwayatBahan,
+                'keyword'            => $kw,
             ];
         }, $bahanRows);
 
@@ -407,7 +603,7 @@ class StokController extends BaseController
             $sign  = $delta > 0 ? '+' : '';
             return [
                 'waktu'      => date('d M · H.i', strtotime((string) $m['waktu_dibuat'])) . ' WIB',
-                'keterangan' => ($m['nama_bahan'] ?? '-') . ' ' . $sign . $delta . ' ' . ($m['satuan'] ?? ''),
+                'keterangan' => ($m['nama_bahan'] ?? '-') . ' ' . $sign . rtrim(rtrim(number_format($delta, 2, ',', '.'), '0'), ',') . ' ' . ($m['satuan'] ?? ''),
                 'sumber'     => $m['jenis_perubahan'] . ($m['keterangan'] ? ' · ' . $m['keterangan'] : ''),
                 'pelaku'     => $m['nama_pengguna'] ?? 'Sistem',
             ];

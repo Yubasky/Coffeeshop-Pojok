@@ -1,7 +1,11 @@
 <?= $this->extend('layouts/mobile') ?>
 
 <?= $this->section('content') ?>
-<?php $isBuyNow = ($checkoutMode ?? 'cart') === 'buy_now'; ?>
+<?php
+$isBuyNow   = ($checkoutMode ?? 'cart') === 'buy_now';
+$maxCartQty = (int) ($maxCartQty ?? 3);
+$isAtMax    = ((int) ($totalQty ?? 0)) >= $maxCartQty;
+?>
 <?php if ($isBuyNow): ?>
     <a href="<?= site_url('pelanggan/katalog') ?>" class="back-link">
         <?= \App\Services\UiHelper::iconSvg('back') ?>
@@ -34,6 +38,10 @@
         </div>
 
         <!-- Daftar Item Keranjang -->
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
+            <span style="font-weight:700; font-size:14px;">Daftar Minuman</span>
+            <span class="badge <?= $isAtMax ? 'badge-orange' : 'badge-gray' ?>"><?= (int) $totalQty ?> / <?= $maxCartQty ?> minuman (Maks. <?= $maxCartQty ?>)</span>
+        </div>
         <?php foreach ($cart as $item): ?>
             <div class="card" style="margin-bottom:12px;">
                 <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:10px;">
@@ -52,7 +60,8 @@
                             <span style="font-weight:700; min-width:16px; text-align:center;"><?= esc($item['qty']) ?></span>
                             <button type="submit" formaction="<?= site_url('pelanggan/keranjang/update') ?>" name="delta" value="1"
                                     onclick="document.getElementById('upd-menu-id').value='<?= esc($item['menu_id']) ?>'"
-                                    style="border:none; background:none; font-weight:700; cursor:pointer; padding:4px 6px;">+</button>
+                                    <?= $isAtMax ? 'disabled title="Maksimal ' . $maxCartQty . ' minuman per pesanan"' : '' ?>
+                                    style="border:none; background:none; font-weight:700; cursor:<?= $isAtMax ? 'not-allowed' : 'pointer' ?>; opacity:<?= $isAtMax ? '0.35' : '1' ?>; padding:4px 6px;">+</button>
                         </div>
                         <button type="submit" formaction="<?= site_url('pelanggan/keranjang/update') ?>" name="remove" value="1"
                                 onclick="document.getElementById('upd-menu-id').value='<?= esc($item['menu_id']) ?>'"
@@ -63,6 +72,11 @@
                 </div>
             </div>
         <?php endforeach; ?>
+        <?php if ($isAtMax): ?>
+            <div style="font-size:12px; color:var(--text-muted); margin:-4px 0 12px;">
+                Batas maksimal <?= $maxCartQty ?> minuman per pesanan pelanggan tercapai. Untuk pesanan lebih dari <?= $maxCartQty ?> cup, silakan pesan langsung di kasir.
+            </div>
+        <?php endif; ?>
         <input type="hidden" name="menu_id" id="upd-menu-id" value="">
 
         <div class="form-group">

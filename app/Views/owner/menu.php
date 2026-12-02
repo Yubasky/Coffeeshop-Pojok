@@ -147,9 +147,13 @@ $bahanPayload = array_map(static function (array $b): array {
                             <?php else: ?>
                                 <div style="font-size:12.5px; color:var(--text-muted); line-height:1.55;">
                                     <?php foreach ($resepList as $r): ?>
+                                        <?php $bahanKurang = (float) ($r['stok_terkini'] ?? 0) < (float) ($r['jumlah_dibutuhkan'] ?? 0); ?>
                                         <div>
                                             • <strong style="color:var(--text);"><?= esc($r['nama_bahan']) ?></strong>:
                                             <?= esc(rtrim(rtrim(number_format((float) $r['jumlah_dibutuhkan'], 2, '.', ''), '0'), '.')) ?> <?= esc($r['satuan']) ?>
+                                            <?php if ($bahanKurang): ?>
+                                                <span class="badge badge-red" style="font-size:10.5px; padding:1px 6px; margin-left:4px;">Stok kurang</span>
+                                            <?php endif; ?>
                                         </div>
                                     <?php endforeach; ?>
                                 </div>
@@ -165,8 +169,8 @@ $bahanPayload = array_map(static function (array $b): array {
                                     <input type="checkbox" <?= $m['aktif'] ? 'checked' : '' ?> aria-label="Toggle status <?= esc($m['nama']) ?>" onchange="this.form.submit()">
                                     <span class="switch-slider"></span>
                                 </label>
-                                <span style="font-size:12px; font-weight:600; color:<?= $m['aktif'] ? 'var(--green-text)' : 'var(--text-muted)' ?>;">
-                                    <?= $m['aktif'] ? 'Aktif' : 'Nonaktif' ?>
+                                <span style="font-size:12px; font-weight:600; color:<?= $m['aktif'] ? 'var(--green-text)' : ((! ($m['stok_tersedia'] ?? true)) ? 'var(--red-text)' : 'var(--text-muted)') ?>;">
+                                    <?= $m['aktif'] ? 'Aktif' : ((! ($m['stok_tersedia'] ?? true)) ? 'Nonaktif (Stok Habis)' : 'Nonaktif') ?>
                                 </span>
                             </form>
                         </td>

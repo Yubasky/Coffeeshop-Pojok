@@ -1,13 +1,21 @@
 <?= $this->extend('layouts/mobile') ?>
 
 <?= $this->section('content') ?>
+<?php $maxCartQty = (int) ($maxCartQty ?? 3); ?>
 <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:10px;">
     <div>
         <h1 style="font-size:24px; font-weight:800; margin:0 0 2px;">Mau ngopi apa?</h1>
-        <div style="font-size:12.5px; color:var(--text-muted);"><?= date('d M Y') ?> · 08.00–22.00 WIB</div>
+        <div style="font-size:12.5px; color:var(--text-muted);"><?= date('d M Y') ?> · 08.00–22.00 WIB · Maks. <?= $maxCartQty ?> minuman/pesanan</div>
     </div>
     <span class="badge badge-green">● Buka</span>
 </div>
+
+<?php if (($totalQty ?? 0) > 0): ?>
+    <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-top:10px; padding:8px 12px; border-radius:10px; background:var(--surface-muted); font-size:12.5px;">
+        <span>Keranjang Anda: <strong><?= (int) $totalQty ?> / <?= $maxCartQty ?> minuman</strong></span>
+        <a href="<?= site_url('pelanggan/checkout') ?>" style="font-weight:700; color:var(--accent);">Lihat Keranjang →</a>
+    </div>
+<?php endif; ?>
 
 <form action="<?= site_url('pelanggan/katalog') ?>" method="get" style="margin:14px 0 12px;">
     <input type="hidden" name="kategori" value="<?= esc($kategori) ?>">
@@ -30,20 +38,36 @@
 <?php else: ?>
     <div class="menu-grid">
         <?php foreach ($menus as $menu): ?>
-            <a href="<?= site_url('pelanggan/menu/' . $menu['id']) ?>" class="menu-card menu-card-link">
-                <div class="menu-thumb">
-                    <?= \App\Services\UiHelper::menuThumbHtml($menu) ?>
+            <?php $tersedia = (bool) ($menu['tersedia'] ?? true); ?>
+            <?php if ($tersedia): ?>
+                <a href="<?= site_url('pelanggan/menu/' . $menu['id']) ?>" class="menu-card menu-card-link">
+                    <div class="menu-thumb">
+                        <?= \App\Services\UiHelper::menuThumbHtml($menu) ?>
+                    </div>
+                    <div style="font-weight:700; font-size:14px; line-height:1.3;"><?= esc($menu['nama']) ?></div>
+                    <div style="font-size:12.5px; font-weight:700; margin-top:auto;">
+                        Rp <?= number_format($menu['harga'], 0, ',', '.') ?>
+                    </div>
+                </a>
+            <?php else: ?>
+                <div class="menu-card" style="opacity:0.58; filter:grayscale(0.55); cursor:not-allowed; position:relative;" aria-disabled="true">
+                    <div class="menu-thumb">
+                        <?= \App\Services\UiHelper::menuThumbHtml($menu) ?>
+                    </div>
+                    <div style="font-weight:700; font-size:14px; line-height:1.3;"><?= esc($menu['nama']) ?></div>
+                    <div style="display:flex; justify-content:space-between; align-items:center; gap:6px; flex-wrap:wrap; margin-top:auto;">
+                        <span style="font-size:12px; color:var(--text-muted); text-decoration:line-through;">
+                            Rp <?= number_format($menu['harga'], 0, ',', '.') ?>
+                        </span>
+                        <span class="badge badge-red" style="font-size:10.5px; padding:2px 7px;">Sedang Tidak Tersedia</span>
+                    </div>
                 </div>
-                <div style="font-weight:700; font-size:14px; line-height:1.3;"><?= esc($menu['nama']) ?></div>
-                <div style="font-size:12.5px; font-weight:700; margin-top:auto;">
-                    Rp <?= number_format($menu['harga'], 0, ',', '.') ?>
-                </div>
-            </a>
+            <?php endif; ?>
         <?php endforeach; ?>
     </div>
 <?php endif; ?>
 
 <p style="font-size:12px; color:var(--text-muted); margin-top:14px;">
-    Ketuk menu untuk melihat deskripsi &amp; memesan · Diseduh segar setelah pembayaran terkonfirmasi.
+    Ketuk menu untuk melihat deskripsi &amp; memesan (maks. <?= $maxCartQty ?> minuman per pesanan) · Diseduh segar setelah pembayaran terkonfirmasi.
 </p>
 <?= $this->endSection() ?>

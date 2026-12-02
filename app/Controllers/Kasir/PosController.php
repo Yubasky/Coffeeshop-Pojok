@@ -8,6 +8,7 @@ use App\Services\DbHelper;
 use App\Services\MockDataService;
 use App\Services\NavStatsService;
 use App\Services\PesananService;
+use App\Services\StokService;
 use Throwable;
 
 class PosController extends BaseController
@@ -19,19 +20,27 @@ class PosController extends BaseController
         $search       = trim((string) $this->request->getGet('q'));
 
         if (DbHelper::isReady()) {
+            $stokService = new StokService();
+            $stokService->sinkronkanKetersediaanMenu(null, null, false);
             $shift    = NavStatsService::getActiveShiftSummary();
             $pesanan  = (new PesananService())->getDaftarPesananKasir($kanalFilter, $statusFilter, $search);
             $menuRows = (new MenuModel())->filterMenus(true, 'SEMUA', '');
-            $menus    = array_map(static function (array $m): array {
-                return [
-                    'id'       => (int) $m['menu_id'],
+            $stokMap  = $stokService->getStatusKetersediaanMenuMap();
+            $menus    = [];
+            foreach ($menuRows as $m) {
+                $mid = (int) $m['menu_id'];
+                if (isset($stokMap[$mid]) && ! $stokMap[$mid]['tersedia']) {
+                    continue;
+                }
+                $menus[] = [
+                    'id'       => $mid,
                     'nama'     => $m['nama'],
                     'kategori' => $m['kategori'],
                     'harga'    => (int) $m['harga'],
                     'foto_url' => $m['foto_url'] ?? null,
                     'aktif'    => true,
                 ];
-            }, $menuRows);
+            }
 
             return view('kasir/pos', [
                 'title'        => 'POS & Antrean Kasir — Pojok UKM Tanjung Gading',

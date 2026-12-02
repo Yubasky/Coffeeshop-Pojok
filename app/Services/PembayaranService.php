@@ -166,6 +166,9 @@ class PembayaranService
                 'Konfirmasi pelunasan ' . $pesanan['nomor_pesanan'] . ' via ' . $metodeUpper . ' & potong stok resep otomatis'
             );
 
+            // Sinkronkan ketersediaan menu: otomatis nonaktifkan menu yang bahan resepnya kini tidak cukup
+            (new StokService())->sinkronkanKetersediaanMenu($db, $kasirId, false);
+
             $db->transCommit();
 
             return $pembayaranId;
@@ -288,6 +291,11 @@ class PembayaranService
                 ],
                 'Pembatalan pesanan ' . $pesanan['nomor_pesanan']
             );
+
+            // Jika stok dikembalikan dari pesanan lunas, otomatis aktifkan kembali menu yang sebelumnya nonaktif karena stok habis
+            if ($jumlahDikembalikan > 0) {
+                (new StokService())->sinkronkanKetersediaanMenu($db, $kasirId, true);
+            }
 
             $db->transCommit();
         } catch (Throwable $e) {

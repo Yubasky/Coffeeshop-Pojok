@@ -81,12 +81,24 @@ class AntreanController extends BaseController
             $stafId = (int) ($user['id'] ?? 0);
 
             try {
-                (new PesananService())->transisiStatusBarista($id, $stafId, 'SELESAI');
+                $hasil = (new PesananService())->transisiStatusBarista($id, $stafId, 'SELESAI');
             } catch (Throwable $e) {
                 return redirect()->to('/barista/antrean')->with('error', $e->getMessage());
             }
 
-            return redirect()->to('/barista/antrean')->with('success', 'Pesanan #' . $id . ' selesai! Status di HP Pelanggan otomatis diperbarui.');
+            $msg = 'Pesanan #' . $id . ' selesai! Status di HP Pelanggan otomatis diperbarui.';
+            if (! empty($hasil['pemakaian'])) {
+                $ringkas = array_map(
+                    static fn(array $p): string => $p['nama'] . ' -' . rtrim(rtrim(number_format((float) $p['jumlah'], 2, '.', ''), '0'), '.') . ' ' . $p['satuan'],
+                    array_slice($hasil['pemakaian'], 0, 4)
+                );
+                $msg .= ' Pemakaian resep tercatat: ' . implode(', ', $ringkas) . '.';
+            }
+            if (! empty($hasil['dinonaktifkan'])) {
+                $msg .= ' Menu otomatis dinonaktifkan karena stok bahan habis: ' . implode(', ', $hasil['dinonaktifkan']) . '.';
+            }
+
+            return redirect()->to('/barista/antrean')->with('success', $msg);
         }
 
         MockDataService::initSession();

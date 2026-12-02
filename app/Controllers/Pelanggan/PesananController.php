@@ -9,6 +9,7 @@ use App\Models\PenggunaModel;
 use App\Services\DbHelper;
 use App\Services\MockDataService;
 use App\Services\PesananService;
+use App\Services\StokService;
 use App\Services\UiHelper;
 use Throwable;
 
@@ -53,6 +54,7 @@ class PesananController extends BaseController
             'cart'         => $cart,
             'totalQty'     => $totalQty,
             'totalRp'      => $totalRp,
+            'maxCartQty'   => PesananService::MAX_TOTAL_CUPS_PER_ORDER,
         ]);
     }
 
@@ -484,17 +486,30 @@ class PesananController extends BaseController
             return [];
         }
 
-        $valid = [];
+        $maxQty = PesananService::MAX_TOTAL_CUPS_PER_ORDER;
+        $valid  = [];
+        $used   = 0;
         if (DbHelper::isReady()) {
+            $stokService = new StokService();
+            $stokService->sinkronkanKetersediaanMenu(null, null, false);
+            $stokMap   = $stokService->getStatusKetersediaanMenuMap();
             $menuModel = new MenuModel();
             foreach ($rawItems as $item) {
-                $m = $menuModel->find((int) ($item['menu_id'] ?? 0));
-                if ($m && DbHelper::toBool($m['aktif'])) {
+                $mid      = (int) ($item['menu_id'] ?? 0);
+                $m        = $menuModel->find($mid);
+                $stokInfo = $stokMap[$mid] ?? ['tersedia' => true];
+                if ($m && DbHelper::toBool($m['aktif']) && $stokInfo['tersedia']) {
+                    $sisa = $maxQty - $used;
+                    if ($sisa <= 0) {
+                        break;
+                    }
+                    $qty = max(1, min($sisa, (int) ($item['qty'] ?? 1)));
+                    $used += $qty;
                     $valid[] = [
-                        'menu_id' => (int) $m['menu_id'],
+                        'menu_id' => $mid,
                         'nama'    => $m['nama'],
                         'harga'   => (int) $m['harga'],
-                        'qty'     => max(1, min(99, (int) ($item['qty'] ?? 1))),
+                        'qty'     => $qty,
                         'catatan' => (string) ($item['catatan'] ?? ''),
                     ];
                 }
@@ -512,11 +527,17 @@ class PesananController extends BaseController
         foreach ($rawItems as $item) {
             $m = $menusById[(int) ($item['menu_id'] ?? 0)] ?? null;
             if ($m) {
+                $sisa = $maxQty - $used;
+                if ($sisa <= 0) {
+                    break;
+                }
+                $qty = max(1, min($sisa, (int) ($item['qty'] ?? 1)));
+                $used += $qty;
                 $valid[] = [
                     'menu_id' => (int) $m['id'],
                     'nama'    => $m['nama'],
                     'harga'   => (int) $m['harga'],
-                    'qty'     => max(1, min(99, (int) ($item['qty'] ?? 1))),
+                    'qty'     => $qty,
                     'catatan' => (string) ($item['catatan'] ?? ''),
                 ];
             }

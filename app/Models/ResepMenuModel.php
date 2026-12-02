@@ -84,6 +84,30 @@ class ResepMenuModel extends Model
     }
 
     /**
+     * Ambil detail resep dikelompokkan berdasarkan bahan_baku_id untuk modal Lihat Detail Stok.
+     */
+    public function getResepDetailGroupedByBahan(): array
+    {
+        $rows = $this->select('resep_menu.bahan_baku_id, resep_menu.jumlah_dibutuhkan, menu.menu_id, menu.nama, menu.kategori, menu.aktif')
+            ->join('menu', 'menu.menu_id = resep_menu.menu_id', 'inner')
+            ->orderBy('menu.nama', 'ASC')
+            ->findAll();
+
+        $grouped = [];
+        foreach ($rows as $r) {
+            $grouped[(int) $r['bahan_baku_id']][] = [
+                'menu_id'           => (int) $r['menu_id'],
+                'nama'              => (string) $r['nama'],
+                'kategori'          => (string) $r['kategori'],
+                'aktif'             => \App\Services\DbHelper::toBool($r['aktif']),
+                'jumlah_dibutuhkan' => (float) $r['jumlah_dibutuhkan'],
+            ];
+        }
+
+        return $grouped;
+    }
+
+    /**
      * Hitung akumulasi kebutuhan bahan baku dari daftar item pesanan [['menu_id' => int, 'jumlah' => int]].
      */
     public function hitungKebutuhanBahan(array $detailItems): array

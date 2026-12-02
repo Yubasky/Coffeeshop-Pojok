@@ -6,6 +6,8 @@ use App\Controllers\BaseController;
 use App\Models\MenuModel;
 use App\Services\DbHelper;
 use App\Services\MockDataService;
+use App\Services\PesananService;
+use App\Services\StokService;
 use App\Services\UiHelper;
 
 class KatalogController extends BaseController
@@ -16,40 +18,65 @@ class KatalogController extends BaseController
         $kategori = strtoupper((string) ($this->request->getGet('kategori') ?? 'SEMUA'));
 
         if (DbHelper::isReady()) {
-            $rows  = (new MenuModel())->filterMenus(true, $kategori, $search);
-            $menus = array_map(static function (array $m): array {
-                return [
-                    'id'        => (int) $m['menu_id'],
-                    'nama'      => $m['nama'],
-                    'kategori'  => $m['kategori'],
-                    'harga'     => (int) $m['harga'],
-                    'deskripsi' => (string) ($m['deskripsi'] ?? ''),
-                    'foto_url'  => $m['foto_url'] ?? null,
-                    'aktif'     => DbHelper::toBool($m['aktif']),
+            $stokService = new StokService();
+            $stokService->sinkronkanKetersediaanMenu(null, null, false);
+            $stokMap = $stokService->getStatusKetersediaanMenuMap();
+            $rows    = (new MenuModel())->filterMenus(null, $kategori, $search);
+
+            $tersediaList      = [];
+            $tidakTersediaList = [];
+            foreach ($rows as $m) {
+                $mid        = (int) $m['menu_id'];
+                $aktif      = DbHelper::toBool($m['aktif']);
+                $stokInfo   = $stokMap[$mid] ?? ['tersedia' => true, 'bahan_kurang' => [], 'estimasi_porsi' => null];
+                $bisaDipesan = $aktif && $stokInfo['tersedia'];
+
+                $item = [
+                    'id'             => $mid,
+                    'nama'           => $m['nama'],
+                    'kategori'       => $m['kategori'],
+                    'harga'          => (int) $m['harga'],
+                    'deskripsi'      => (string) ($m['deskripsi'] ?? ''),
+                    'foto_url'       => $m['foto_url'] ?? null,
+                    'aktif'          => $aktif,
+                    'tersedia'       => $bisaDipesan,
+                    'estimasi_porsi' => $stokInfo['estimasi_porsi'],
                 ];
-            }, $rows);
+
+                if ($bisaDipesan) {
+                    $tersediaList[] = $item;
+                } else {
+                    $tidakTersediaList[] = $item;
+                }
+            }
+            $menus = array_merge($tersediaList, $tidakTersediaList);
         } else {
             MockDataService::initSession();
-            $menus = array_values(array_filter(MockDataService::getMenus(), static function ($m) use ($search, $kategori) {
-                if (! $m['aktif']) {
-                    return false;
-                }
+            $tersediaList      = [];
+            $tidakTersediaList = [];
+            foreach (MockDataService::getMenus() as $m) {
                 if ($kategori !== 'SEMUA' && $m['kategori'] !== $kategori) {
-                    return false;
+                    continue;
                 }
                 if ($search !== '' && stripos($m['nama'], $search) === false) {
-                    return false;
+                    continue;
                 }
-                return true;
-            }));
+                $m['tersedia'] = ! empty($m['aktif']);
+                if ($m['tersedia']) {
+                    $tersediaList[] = $m;
+                } else {
+                    $tidakTersediaList[] = $m;
+                }
+            }
+            $menus = array_merge($tersediaList, $tidakTersediaList);
         }
 
         $cart     = session()->get('mock_cart') ?? [];
         $totalQty = 0;
         $totalRp  = 0;
         foreach ($cart as $item) {
-            $totalQty += $item['qty'];
-            $totalRp  += $item['qty'] * $item['harga'];
+            $totalQty += (int) ($item['qty'] ?? 0);
+            $totalRp  += (int) ($item['qty'] ?? 0) * (int) ($item['harga'] ?? 0);
         }
 
         return view('pelanggan/katalog', [
@@ -62,6 +89,7 @@ class KatalogController extends BaseController
             'cart'        => $cart,
             'totalQty'    => $totalQty,
             'totalRp'     => $totalRp,
+            'maxCartQty'  => PesananService::MAX_TOTAL_CUPS_PER_ORDER,
         ]);
     }
 
@@ -70,16 +98,21 @@ class KatalogController extends BaseController
         $menu = null;
 
         if (DbHelper::isReady()) {
-            $row = (new MenuModel())->find($id);
-            if ($row && DbHelper::toBool($row['aktif'])) {
+            $stokService = new StokService();
+            $stokService->sinkronkanKetersediaanMenu(null, null, false);
+            $row      = (new MenuModel())->find($id);
+            $stokMap  = $stokService->getStatusKetersediaanMenuMap();
+            $stokInfo = $stokMap[$id] ?? ['tersedia' => true, 'estimasi_porsi' => null];
+            if ($row && DbHelper::toBool($row['aktif']) && $stokInfo['tersedia']) {
                 $menu = [
-                    'id'        => (int) $row['menu_id'],
-                    'nama'      => $row['nama'],
-                    'kategori'  => $row['kategori'],
-                    'harga'     => (int) $row['harga'],
-                    'deskripsi' => (string) ($row['deskripsi'] ?? ''),
-                    'foto_url'  => $row['foto_url'] ?? null,
-                    'aktif'     => true,
+                    'id'             => (int) $row['menu_id'],
+                    'nama'           => $row['nama'],
+                    'kategori'       => $row['kategori'],
+                    'harga'          => (int) $row['harga'],
+                    'deskripsi'      => (string) ($row['deskripsi'] ?? ''),
+                    'foto_url'       => $row['foto_url'] ?? null,
+                    'aktif'          => true,
+                    'estimasi_porsi' => $stokInfo['estimasi_porsi'],
                 ];
             }
         } else {
@@ -101,7 +134,7 @@ class KatalogController extends BaseController
         }
 
         if (! $menu) {
-            return redirect()->to('/pelanggan/katalog')->with('error', 'Menu tidak ditemukan atau sedang nonaktif.');
+            return redirect()->to('/pelanggan/katalog')->with('error', 'Menu sedang tidak tersedia atau bahan bakunya habis.');
         }
 
         if (trim($menu['deskripsi']) === '') {
@@ -110,11 +143,14 @@ class KatalogController extends BaseController
                 : 'Minuman non-kopi segar pilihan Pojok UKM Tanjung Gading.';
         }
 
-        $cart   = session()->get('mock_cart') ?? [];
-        $inCart = 0;
+        $cart         = session()->get('mock_cart') ?? [];
+        $inCart       = 0;
+        $cartTotalQty = 0;
         foreach ($cart as $item) {
+            $q = (int) ($item['qty'] ?? 0);
+            $cartTotalQty += $q;
             if ((int) ($item['menu_id'] ?? 0) === $id) {
-                $inCart += (int) ($item['qty'] ?? 0);
+                $inCart += $q;
             }
         }
 
@@ -124,24 +160,36 @@ class KatalogController extends BaseController
             'hideBottomNav' => true,
             'menu'          => $menu,
             'inCart'        => $inCart,
+            'cartTotalQty'  => $cartTotalQty,
+            'maxCartQty'    => PesananService::MAX_TOTAL_CUPS_PER_ORDER,
             'bahanUtama'    => UiHelper::bahanUtamaForMenu($menu['nama'], $menu['kategori']),
         ]);
     }
 
     public function addToCart()
     {
+        $maxQty    = PesananService::MAX_TOTAL_CUPS_PER_ORDER;
         $menuId    = (int) $this->request->getPost('menu_id');
-        $qty       = max(1, min(99, (int) ($this->request->getPost('qty') ?? 1)));
+        $qty       = max(1, (int) ($this->request->getPost('qty') ?? 1));
         $action    = (string) $this->request->getPost('action');
         $foundMenu = null;
 
+        if ($qty > $maxQty) {
+            return redirect()->back()->with('error', 'Maksimal ' . $maxQty . ' minuman per pesanan pelanggan.');
+        }
+
         if (DbHelper::isReady()) {
-            $row = (new MenuModel())->find($menuId);
-            if ($row && DbHelper::toBool($row['aktif'])) {
+            $stokService = new StokService();
+            $stokService->sinkronkanKetersediaanMenu(null, null, false);
+            $row      = (new MenuModel())->find($menuId);
+            $stokMap  = $stokService->getStatusKetersediaanMenuMap();
+            $stokInfo = $stokMap[$menuId] ?? ['tersedia' => true, 'estimasi_porsi' => null];
+            if ($row && DbHelper::toBool($row['aktif']) && $stokInfo['tersedia']) {
                 $foundMenu = [
-                    'id'    => (int) $row['menu_id'],
-                    'nama'  => $row['nama'],
-                    'harga' => (int) $row['harga'],
+                    'id'             => (int) $row['menu_id'],
+                    'nama'           => $row['nama'],
+                    'harga'          => (int) $row['harga'],
+                    'estimasi_porsi' => $stokInfo['estimasi_porsi'],
                 ];
             }
         } else {
@@ -155,26 +203,53 @@ class KatalogController extends BaseController
         }
 
         if (! $foundMenu) {
-            return redirect()->back()->with('error', 'Menu tidak ditemukan atau sedang nonaktif.');
+            return redirect()->to('/pelanggan/katalog')->with('error', 'Menu sedang tidak tersedia atau bahan bakunya habis.');
         }
 
+        $estimasiPorsi = $foundMenu['estimasi_porsi'] ?? null;
+
         if ($action === 'buy_now') {
+            if ($estimasiPorsi !== null && $qty > $estimasiPorsi) {
+                return redirect()->back()->with('error', 'Stok bahan untuk "' . $foundMenu['nama'] . '" saat ini hanya cukup untuk ' . $estimasiPorsi . ' cup.');
+            }
             session()->set('buy_now_item', [
                 'menu_id' => $foundMenu['id'],
                 'nama'    => $foundMenu['nama'],
                 'harga'   => $foundMenu['harga'],
-                'qty'     => $qty,
+                'qty'     => min($maxQty, $qty),
                 'catatan' => '',
             ]);
 
             return redirect()->to('/pelanggan/checkout?mode=buy_now');
         }
 
-        $cart    = session()->get('mock_cart') ?? [];
+        $cart         = session()->get('mock_cart') ?? [];
+        $currentTotal = 0;
+        $currentMenu  = 0;
+        foreach ($cart as $ci) {
+            $q = (int) ($ci['qty'] ?? 0);
+            $currentTotal += $q;
+            if ((int) ($ci['menu_id'] ?? 0) === $menuId) {
+                $currentMenu += $q;
+            }
+        }
+
+        if (($currentTotal + $qty) > $maxQty) {
+            $sisa = max(0, $maxQty - $currentTotal);
+            $msg  = $sisa === 0
+                ? 'Keranjang sudah mencapai batas maksimal ' . $maxQty . ' minuman per pesanan. Silakan checkout atau kurangi item di keranjang.'
+                : 'Maksimal ' . $maxQty . ' minuman per pesanan pelanggan. Sisa kuota keranjang Anda tinggal ' . $sisa . ' minuman.';
+            return redirect()->back()->with('error', $msg);
+        }
+
+        if ($estimasiPorsi !== null && ($currentMenu + $qty) > $estimasiPorsi) {
+            return redirect()->back()->with('error', 'Stok bahan untuk "' . $foundMenu['nama'] . '" saat ini hanya mencukupi maksimal ' . $estimasiPorsi . ' cup.');
+        }
+
         $updated = false;
         foreach ($cart as &$item) {
             if ((int) ($item['menu_id'] ?? 0) === $menuId) {
-                $item['qty'] = min(99, (int) ($item['qty'] ?? 0) + $qty);
+                $item['qty'] = min($maxQty, (int) ($item['qty'] ?? 0) + $qty);
                 $updated     = true;
                 break;
             }
@@ -194,7 +269,7 @@ class KatalogController extends BaseController
         session()->set('mock_cart', $cart);
 
         return redirect()->to('/pelanggan/menu/' . $foundMenu['id'])
-            ->with('success', $foundMenu['nama'] . ($qty > 1 ? ' (' . $qty . '×)' : '') . ' ditambahkan ke keranjang.');
+            ->with('success', $foundMenu['nama'] . ($qty > 1 ? ' (' . $qty . '×)' : '') . ' ditambahkan ke keranjang (' . ($currentTotal + $qty) . '/' . $maxQty . ' cup).');
     }
 
     public function updateCart()
@@ -203,6 +278,7 @@ class KatalogController extends BaseController
             MockDataService::initSession();
         }
 
+        $maxQty = PesananService::MAX_TOTAL_CUPS_PER_ORDER;
         $menuId = (int) $this->request->getPost('menu_id');
         $delta  = (int) $this->request->getPost('delta');
         $mode   = (string) ($this->request->getPost('mode') ?? 'cart') === 'buy_now' ? 'buy_now' : 'cart';
@@ -225,20 +301,35 @@ class KatalogController extends BaseController
                 return redirect()->to('/pelanggan/katalog');
             }
 
-            $buyNow['qty'] = min(99, $newQty);
+            if ($newQty > $maxQty) {
+                return redirect()->to('/pelanggan/checkout?mode=buy_now')
+                    ->with('error', 'Maksimal ' . $maxQty . ' minuman per pesanan pelanggan.');
+            }
+
+            $buyNow['qty'] = $newQty;
             session()->set('buy_now_item', $buyNow);
 
             return redirect()->to('/pelanggan/checkout?mode=buy_now');
         }
 
-        $cart    = session()->get('mock_cart') ?? [];
+        $cart         = session()->get('mock_cart') ?? [];
+        $currentTotal = 0;
+        foreach ($cart as $ci) {
+            $currentTotal += (int) ($ci['qty'] ?? 0);
+        }
+
+        if (! $remove && $delta > 0 && ($currentTotal + $delta) > $maxQty) {
+            return redirect()->to('/pelanggan/checkout')
+                ->with('error', 'Maksimal ' . $maxQty . ' minuman di keranjang per pesanan pelanggan.');
+        }
+
         $newCart = [];
         foreach ($cart as $item) {
             if ((int) ($item['menu_id'] ?? 0) === $menuId) {
                 if ($remove) {
                     continue;
                 }
-                $item['qty'] = min(99, (int) ($item['qty'] ?? 1) + $delta);
+                $item['qty'] = min($maxQty, (int) ($item['qty'] ?? 1) + $delta);
             }
             if ((int) ($item['qty'] ?? 0) > 0) {
                 $newCart[] = $item;

@@ -18,88 +18,165 @@
 <?php endif; ?>
 
 <?php
-$mode          = $mode ?? 'darurat';
-$alertList     = array_values(array_filter($bahan, static fn($b) => in_array($b['status'] ?? '', ['Kritis', 'Menipis'], true)));
+$mode          = $mode ?? 'awal';
+$alertList     = array_values(array_filter($bahan, static fn($b) => in_array($b['status'] ?? '', ['Habis', 'Kritis', 'Menipis'], true)));
+$habisCount    = count(array_filter($alertList, static fn($b) => ($b['status'] ?? '') === 'Habis'));
 $kritisCount   = count(array_filter($alertList, static fn($b) => ($b['status'] ?? '') === 'Kritis'));
 $menipisCount  = count(array_filter($alertList, static fn($b) => ($b['status'] ?? '') === 'Menipis'));
+
+$fmtAngka = static function (float $val): string {
+    return rtrim(rtrim(number_format($val, 2, ',', '.'), '0'), ',');
+};
+
+$stokDetailPayload = [];
+foreach ($bahan as $b) {
+    $bid = (int) $b['id'];
+    $stokDetailPayload[$bid] = [
+        'id'                 => $bid,
+        'nama'               => (string) $b['nama'],
+        'stok'               => (float) $b['stok'],
+        'stok_text'          => $fmtAngka((float) $b['stok']),
+        'minimum'            => (float) ($b['minimum'] ?? 0),
+        'minimum_text'       => $fmtAngka((float) ($b['minimum'] ?? 0)),
+        'satuan'             => (string) $b['satuan'],
+        'status'             => (string) $b['status'],
+        'estimasi_porsi_min' => $b['estimasi_porsi_min'] ?? null,
+        'menu_list'          => $b['menu_list'] ?? [],
+        'riwayat'            => $b['riwayat_bahan'] ?? [],
+        'koreksi_url'        => site_url('stok/koreksi/' . $bid),
+        'default_delta'      => $isOwner ? '1000' : '100',
+    ];
+}
 ?>
 
 <?= $this->section('content') ?>
-<div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px; margin-bottom:12px;">
+<div style="display:flex; justify-content:space-between; align-items:flex-start; flex-wrap:wrap; gap:12px; margin-bottom:14px;">
     <div>
         <h1 style="font-size:26px; font-weight:800; margin:0;">
-            <?= $isOwner ? 'Stok bahan baku (Pantauan Owner)' : 'Kontrol Stok Lapangan (Petugas Shift)' ?>
+            <?= $isOwner ? 'Stok Bahan Baku (Pantauan Owner)' : 'Kontrol Stok Lapangan (Petugas Shift)' ?>
         </h1>
-        <p style="font-size:13px; color:var(--text-muted); margin:2px 0 0;">
-            <?= $isOwner
-                ? 'Owner menambah bahan baku & mencatat mutasi stok (MASUK / PENYESUAIAN); stok otomatis berkurang sesuai resep_menu saat pesanan lunas.'
-                : 'Catat penambahan/penyesuaian fisik stok (FR-17) atau nonaktifkan menu terkait jika bahan habis mendadak.' ?>
+        <p style="font-size:13px; color:var(--text-muted); margin:4px 0 0; max-width:740px;">
+            <?php if ($isOwner): ?>
+                Stok berkurang <strong>otomatis sesuai resep</strong> setiap pesanan kopi lunas &amp; dibuat. Jika stok bahan tidak cukup untuk 1 porsi resep, menu terkait otomatis berubah menjadi <strong>Nonaktif (Sedang Tidak Tersedia)</strong> dan aktif kembali setelah di-restock.
+            <?php else: ?>
+                Pemakaian bahan baku berjalan <strong>otomatis dari resep</strong> saat transaksi — petugas tidak perlu mengurangi stok manual tiap membuat kopi. Gunakan 3 menu di bawah sesuai momen operasional shift.
+            <?php endif; ?>
         </p>
     </div>
-    <?php if ($isOwner): ?>
-        <button type="button" class="btn btn-accent btn-sm" onclick="document.getElementById('form-tambah-bahan').style.display='block'">+ Tambah Bahan Baru</button>
-    <?php else: ?>
-        <form action="<?= site_url('stok/opname-shift') ?>" method="post">
-            <?= csrf_field() ?>
-            <input type="hidden" name="tahap" value="<?= $mode === 'awal' ? 'awal' : 'tutup' ?>">
-            <button type="submit" class="btn btn-primary btn-sm">
-                <?= $mode === 'awal' ? 'Simpan Cek Awal Shift' : 'Simpan Opname & Tutup Shift' ?>
-            </button>
-        </form>
-    <?php endif; ?>
+    <div style="display:flex; gap:8px; flex-wrap:wrap;">
+        <?php if ($isOwner): ?>
+            <button type="button" class="btn btn-accent btn-sm" onclick="document.getElementById('form-tambah-bahan').style.display='block'">+ Tambah Bahan Baru</button>
+        <?php elseif ($mode === 'awal'): ?>
+            <form action="<?= site_url('stok/opname-shift') ?>" method="post">
+                <?= csrf_field() ?>
+                <input type="hidden" name="tahap" value="awal">
+                <button type="submit" class="btn btn-primary btn-sm">✓ Konfirmasi Cek Awal Shift</button>
+            </form>
+        <?php elseif ($mode === 'tutup'): ?>
+            <form action="<?= site_url('stok/opname-shift') ?>" method="post">
+                <?= csrf_field() ?>
+                <input type="hidden" name="tahap" value="tutup">
+                <button type="submit" class="btn btn-primary btn-sm">✓ Selesaikan Opname Tutup Shift</button>
+            </form>
+        <?php else: ?>
+            <a href="<?= site_url('barista/antrean') ?>" class="btn btn-sm">← Kembali ke Antrean Seduh</a>
+        <?php endif; ?>
+    </div>
 </div>
 
-<?php if (! $isOwner): ?>
-    <!-- 3 Jadwal Kontrol Stok Lapangan -->
-    <div class="pill-group" style="margin-bottom:14px;">
-        <a href="<?= site_url('stok?mode=awal') ?>" class="pill <?= $mode === 'awal' ? 'active' : '' ?>">1. Cek Awal Shift (08.00)</a>
-        <a href="<?= site_url('stok?mode=darurat') ?>" class="pill <?= $mode === 'darurat' ? 'active' : '' ?>">2. Darurat &amp; Mutasi Cepat</a>
-        <a href="<?= site_url('stok?mode=tutup') ?>" class="pill <?= $mode === 'tutup' ? 'active' : '' ?>">3. Stock Opname Tutup Shift (15.00)</a>
+<?php if ($isOwner): ?>
+    <!-- Ringkasan Mekanisme Stok Otomatis untuk Owner -->
+    <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(220px, 1fr)); gap:10px; margin-bottom:14px;">
+        <div class="card" style="padding:12px 14px; box-shadow:none;">
+            <div style="font-size:12px; font-weight:800; color:var(--text);">1. Pemotongan Stok Otomatis</div>
+            <div style="font-size:12px; color:var(--text-muted); margin-top:3px;">Setiap kopi yang lunas &amp; diseduh langsung memotong stok sesuai takaran di <strong>Katalog Menu &amp; Resep</strong>.</div>
+        </div>
+        <div class="card" style="padding:12px 14px; box-shadow:none;">
+            <div style="font-size:12px; font-weight:800; color:var(--text);">2. Auto-Nonaktif Menu Habis</div>
+            <div style="font-size:12px; color:var(--text-muted); margin-top:3px;">Bila bahan &lt; takaran 1 porsi, menu otomatis <strong>Nonaktif</strong> di pelanggan &amp; aktif lagi otomatis setelah di-restock.</div>
+        </div>
+        <div class="card" style="padding:12px 14px; box-shadow:none;">
+            <div style="font-size:12px; font-weight:800; color:var(--text);">3. Arti Status Stok</div>
+            <div style="font-size:12px; color:var(--text-muted); margin-top:3px;">
+                <span class="badge badge-green" style="font-size:10.5px; padding:1px 6px;">Aman</span> ≥ Min ·
+                <span class="badge badge-amber" style="font-size:10.5px; padding:1px 6px;">Menipis</span> &lt; Min ·
+                <span class="badge badge-red" style="font-size:10.5px; padding:1px 6px;">Kritis/Habis</span> ≤ 40% Min atau 0
+            </div>
+        </div>
+    </div>
+<?php else: ?>
+    <!-- 3 Momen Kontrol Stok Lapangan (Petugas Shift Double-Job) -->
+    <div class="pill-group" style="margin-bottom:10px;">
+        <a href="<?= site_url('stok?mode=awal') ?>" class="pill <?= $mode === 'awal' ? 'active' : '' ?>">1. Cek Awal Shift</a>
+        <a href="<?= site_url('stok?mode=darurat') ?>" class="pill <?= $mode === 'darurat' ? 'active' : '' ?>">2. Darurat Jam Ramai<?= count($alertList) > 0 ? ' (' . count($alertList) . ')' : '' ?></a>
+        <a href="<?= site_url('stok?mode=tutup') ?>" class="pill <?= $mode === 'tutup' ? 'active' : '' ?>">3. Stock Opname Tutup Shift</a>
+    </div>
+
+    <div class="card" style="padding:12px 14px; margin-bottom:14px; background:var(--surface-muted); box-shadow:none; font-size:12.5px; color:var(--text);">
+        <?php if ($mode === 'awal'): ?>
+            <strong>Fungsi 1 · Cek Awal Shift (Sebelum Mulai Jualan):</strong> Cocokkan stok fisik di bar dengan catatan sistem sebelum membuka penjualan. Jika ada selisih, klik <strong>Sesuaikan</strong>; jika sudah cocok, klik <strong>Konfirmasi Cek Awal Shift</strong> di kanan atas agar tercatat ke laporan Owner.
+        <?php elseif ($mode === 'darurat'): ?>
+            <strong>Fungsi 2 · Darurat Jam Ramai (Saat Operasional):</strong> Selama jualan, stok berkurang otomatis setiap transaksi. Buka tab ini <strong>hanya jika ada bahan menipis, tumpah, atau habis mendadak</strong> untuk melapor restock ke Owner atau menonaktifkan menu terkait dalam 1 klik.
+        <?php else: ?>
+            <strong>Fungsi 3 · Stock Opname Tutup Shift (Akhir Shift):</strong> Sebelum tutup/ganti shift, hitung sisa bahan fisik di bar lalu masukkan ke kolom <strong>Stok Fisik Aktual</strong>. Sistem otomatis menghitung selisih (tumpah/penyusutan) dan menyimpannya ke laporan Owner.
+        <?php endif; ?>
     </div>
 <?php endif; ?>
 
-<!-- Form Tambah Bahan Baku (FR-16: nama, satuan, stok_terkini awal >= 0) -->
-<div id="form-tambah-bahan" class="card" style="display:none; margin-bottom:16px;">
-    <h3 style="margin:0 0 12px; font-size:16px; font-weight:800;">Tambah Bahan Baku Baru (STOK_AWAL)</h3>
-    <form action="<?= site_url('stok/tambah') ?>" method="post" style="display:grid; grid-template-columns:2fr 1fr 1fr auto; gap:10px; align-items:end;">
-        <?= csrf_field() ?>
-        <div>
-            <label class="form-label">Nama Bahan</label>
-            <input type="text" name="nama" class="input" placeholder="Contoh: Gula Aren Cair" required>
-        </div>
-        <div>
-            <label class="form-label">Stok Awal (≥ 0)</label>
-            <input type="number" step="0.01" min="0" name="stok" class="input" placeholder="1000" required>
-        </div>
-        <div>
-            <label class="form-label">Satuan</label>
-            <input type="text" name="satuan" class="input" placeholder="gram / ml / pcs" required>
-        </div>
-        <div style="display:flex; gap:6px;">
-            <button type="submit" class="btn btn-primary">Simpan</button>
-            <button type="button" class="btn" onclick="document.getElementById('form-tambah-bahan').style.display='none'">Batal</button>
-        </div>
-    </form>
-</div>
+<!-- Form Tambah Bahan Baku (Owner) -->
+<?php if ($isOwner): ?>
+    <div id="form-tambah-bahan" class="card" style="display:none; margin-bottom:16px;">
+        <h3 style="margin:0 0 12px; font-size:16px; font-weight:800;">Tambah Bahan Baku Baru</h3>
+        <form action="<?= site_url('stok/tambah') ?>" method="post" style="display:grid; grid-template-columns:2fr 1fr 1fr auto; gap:10px; align-items:end;">
+            <?= csrf_field() ?>
+            <div>
+                <label class="form-label">Nama Bahan</label>
+                <input type="text" name="nama" class="input" placeholder="Contoh: Gula Aren Cair" required>
+            </div>
+            <div>
+                <label class="form-label">Stok Awal (≥ 0)</label>
+                <input type="number" step="0.01" min="0" name="stok" class="input" placeholder="1000" required>
+            </div>
+            <div>
+                <label class="form-label">Satuan</label>
+                <select name="satuan" class="input">
+                    <option value="gram">gram</option>
+                    <option value="ml">ml</option>
+                    <option value="pcs">pcs</option>
+                </select>
+            </div>
+            <div style="display:flex; gap:6px;">
+                <button type="submit" class="btn btn-primary">Simpan</button>
+                <button type="button" class="btn" onclick="document.getElementById('form-tambah-bahan').style.display='none'">Batal</button>
+            </div>
+        </form>
+    </div>
+<?php endif; ?>
 
 <div style="display:flex; gap:12px; align-items:center; flex-wrap:wrap; margin-bottom:14px;">
     <div class="pill-group">
-        <a href="<?= site_url('stok?tab=daftar&mode=' . urlencode($mode)) ?>" class="pill <?= $tab === 'daftar' ? 'active' : '' ?>">Daftar stok</a>
+        <a href="<?= site_url('stok?tab=daftar&mode=' . urlencode($mode)) ?>" class="pill <?= $tab === 'daftar' ? 'active' : '' ?>">Daftar Stok (<?= count($bahan) ?>)</a>
         <a href="<?= site_url('stok?tab=mutasi&mode=' . urlencode($mode)) ?>" class="pill <?= $tab === 'mutasi' ? 'active' : '' ?>">Riwayat Mutasi</a>
     </div>
     <form action="<?= site_url('stok') ?>" method="get" style="flex:1; min-width:220px;">
         <input type="hidden" name="mode" value="<?= esc($mode) ?>">
         <div class="input-search-wrap">
             <span class="input-search-icon"><?= \App\Services\UiHelper::iconSvg('search') ?></span>
-            <input type="text" name="q" class="input" placeholder="Cari bahan baku…" value="<?= esc($search) ?>">
+            <input type="text" name="q" class="input" placeholder="Cari nama bahan baku…" value="<?= esc($search) ?>">
         </div>
     </form>
 </div>
 
 <?php if (! empty($alertList)): ?>
     <div class="alert alert-amber" style="display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap;">
-        <span>⚠ <?= $menipisCount ?> bahan menipis · <?= $kritisCount ?> kritis (berdasarkan ambang operasional satuan).</span>
-        <span class="badge badge-red">Pantau Owner Aktif</span>
+        <span>
+            ⚠ Perhatian stok:
+            <strong><?= $habisCount ?> habis</strong> ·
+            <strong><?= $kritisCount ?> kritis</strong> ·
+            <strong><?= $menipisCount ?> menipis</strong>
+            (di bawah batas minimum stok).
+        </span>
+        <span class="badge badge-red">Tersinkron ke Dashboard Owner</span>
     </div>
 <?php endif; ?>
 
@@ -107,53 +184,118 @@ $menipisCount  = count(array_filter($alertList, static fn($b) => ($b['status'] ?
     <div class="table-wrap" style="margin-bottom:16px;">
         <table>
             <thead>
-                <tr>
-                    <th>Bahan baku</th>
-                    <th>Stok Terkini</th>
-                    <th>Status</th>
-                    <th>Menu Terkait (Resep)</th>
-                    <th>Mutasi Stok (FR-17)</th>
-                </tr>
+                <?php if (! $isOwner && $mode === 'tutup'): ?>
+                    <tr>
+                        <th>Bahan Baku</th>
+                        <th>Stok Sistem</th>
+                        <th>Status</th>
+                        <th>Input Stok Fisik Aktual (Opname Tutup Shift)</th>
+                        <th style="width:120px;">Detail</th>
+                    </tr>
+                <?php else: ?>
+                    <tr>
+                        <th>Bahan Baku</th>
+                        <th>Stok Terkini</th>
+                        <th>Status</th>
+                        <th>Digunakan di Menu (Resep)</th>
+                        <th style="width:230px;">Aksi</th>
+                    </tr>
+                <?php endif; ?>
             </thead>
             <tbody>
-                <?php foreach ($bahan as $b): ?>
-                    <?php
-                    $badgeClass = $b['status'] === 'Aman' ? 'badge-green' : ($b['status'] === 'Kritis' ? 'badge-red' : 'badge-amber');
-                    ?>
+                <?php if (empty($bahan)): ?>
                     <tr>
-                        <td style="font-weight:700;"><?= esc($b['nama']) ?></td>
-                        <td><?= esc(number_format((float) $b['stok'], 2, ',', '.')) ?> <?= esc($b['satuan']) ?></td>
-                        <td><span class="badge <?= $badgeClass ?>"><?= esc($b['status']) ?></span></td>
-                        <td style="color:var(--text-muted); font-size:12.5px;"><?= esc($b['menu_terkait'] ?? '-') ?></td>
-                        <td>
-                            <form action="<?= site_url('stok/koreksi/' . $b['id']) ?>" method="post" style="display:flex; gap:6px; flex-wrap:wrap; align-items:center;">
-                                <?= csrf_field() ?>
-                                <select name="jenis_perubahan" class="input" style="width:120px; padding:5px 8px; font-size:12.5px;">
-                                    <option value="MASUK">MASUK (+)</option>
-                                    <option value="PENYESUAIAN">PENYESUAIAN</option>
-                                </select>
-                                <input type="number" step="0.01" name="delta" class="input" style="width:88px; padding:5px 8px;" value="<?= $isOwner ? '1000' : '100' ?>" required>
-                                <input type="text" name="keterangan" class="input" style="width:145px; padding:5px 8px; font-size:12.5px;" placeholder="Keterangan mutasi">
-                                <button type="submit" class="btn btn-sm <?= $b['status'] === 'Aman' ? '' : 'btn-accent' ?>">Simpan</button>
-                            </form>
-                            <?php if (! $isOwner && $b['status'] !== 'Aman'): ?>
-                                <div style="display:flex; gap:6px; margin-top:6px; flex-wrap:wrap;">
-                                    <?php if ($b['status'] === 'Kritis'): ?>
-                                        <form action="<?= site_url('stok/nonaktifkan-menu/' . $b['id']) ?>" method="post">
-                                            <?= csrf_field() ?>
-                                            <button type="submit" class="btn btn-sm btn-danger-soft">Nonaktifkan Menu Terkait</button>
-                                        </form>
-                                    <?php else: ?>
-                                        <form action="<?= site_url('stok/lapor-menipis/' . $b['id']) ?>" method="post">
-                                            <?= csrf_field() ?>
-                                            <button type="submit" class="btn btn-sm btn-accent">Lapor Owner Restock</button>
-                                        </form>
-                                    <?php endif; ?>
-                                </div>
-                            <?php endif; ?>
+                        <td colspan="5" style="text-align:center; color:var(--text-muted); padding:26px;">
+                            Tidak ada bahan baku yang cocok dengan pencarian Anda.
                         </td>
                     </tr>
-                <?php endforeach; ?>
+                <?php else: ?>
+                    <?php foreach ($bahan as $b): ?>
+                        <?php
+                        $bid        = (int) $b['id'];
+                        $badgeClass = $b['status'] === 'Aman'
+                            ? 'badge-green'
+                            : (in_array($b['status'], ['Kritis', 'Habis'], true) ? 'badge-red' : 'badge-amber');
+                        $estPorsi   = $b['estimasi_porsi_min'] ?? null;
+                        ?>
+                        <?php if (! $isOwner && $mode === 'tutup'): ?>
+                            <tr>
+                                <td>
+                                    <div style="font-weight:700;"><?= esc($b['nama']) ?></div>
+                                    <div style="font-size:12px; color:var(--text-muted);">
+                                        Min: <?= esc($fmtAngka((float) ($b['minimum'] ?? 0))) ?> <?= esc($b['satuan']) ?>
+                                        <?= $estPorsi !== null ? ' · Est. cukup ~' . $estPorsi . ' cup' : '' ?>
+                                    </div>
+                                </td>
+                                <td style="font-weight:700; white-space:nowrap;">
+                                    <?= esc($fmtAngka((float) $b['stok'])) ?> <?= esc($b['satuan']) ?>
+                                </td>
+                                <td><span class="badge <?= $badgeClass ?>"><?= esc($b['status']) ?></span></td>
+                                <td>
+                                    <form action="<?= site_url('stok/opname-fisik/' . $bid) ?>" method="post" style="display:flex; gap:6px; flex-wrap:wrap; align-items:center;">
+                                        <?= csrf_field() ?>
+                                        <input type="number" step="0.01" min="0" name="stok_fisik" class="input" style="width:115px; padding:6px 8px;" value="<?= esc((string) $b['stok']) ?>" required aria-label="Stok fisik <?= esc($b['nama']) ?>">
+                                        <input type="text" name="keterangan" class="input" style="width:165px; padding:6px 8px; font-size:12.5px;" placeholder="Catatan selisih (opsional)">
+                                        <button type="submit" class="btn btn-sm btn-primary">Simpan Opname</button>
+                                    </form>
+                                </td>
+                                <td>
+                                    <button type="button" class="btn btn-sm" onclick="openStokDetailModal(<?= $bid ?>, 'info')">Lihat Detail</button>
+                                </td>
+                            </tr>
+                        <?php else: ?>
+                            <tr>
+                                <td>
+                                    <div style="font-weight:700;"><?= esc($b['nama']) ?></div>
+                                    <?php if ($estPorsi !== null): ?>
+                                        <div style="font-size:12px; color:<?= $estPorsi <= 0 ? 'var(--red-text)' : 'var(--text-muted)' ?>;">
+                                            <?= $estPorsi <= 0 ? 'Tidak cukup untuk 1 porsi resep' : 'Estimasi cukup ~' . $estPorsi . ' cup' ?>
+                                        </div>
+                                    <?php endif; ?>
+                                </td>
+                                <td style="white-space:nowrap;">
+                                    <div style="font-weight:700;"><?= esc($fmtAngka((float) $b['stok'])) ?> <?= esc($b['satuan']) ?></div>
+                                    <div style="font-size:11.5px; color:var(--text-muted);">Batas min: <?= esc($fmtAngka((float) ($b['minimum'] ?? 0))) ?> <?= esc($b['satuan']) ?></div>
+                                </td>
+                                <td><span class="badge <?= $badgeClass ?>"><?= esc($b['status']) ?></span></td>
+                                <td>
+                                    <?php if (($b['menu_count'] ?? 0) > 0): ?>
+                                        <span class="badge badge-gray" style="margin-bottom:3px;"><?= (int) $b['menu_count'] ?> menu</span>
+                                        <div style="color:var(--text-muted); font-size:12px;"><?= esc($b['menu_preview']) ?></div>
+                                    <?php else: ?>
+                                        <span style="color:var(--text-muted); font-size:12px;"><?= esc($b['menu_preview'] ?? '-') ?></span>
+                                    <?php endif; ?>
+                                </td>
+                                <td>
+                                    <div style="display:flex; gap:6px; flex-wrap:wrap; align-items:center;">
+                                        <button type="button" class="btn btn-sm" onclick="openStokDetailModal(<?= $bid ?>, 'info')">Lihat Detail</button>
+
+                                        <?php if ($isOwner): ?>
+                                            <button type="button" class="btn btn-sm <?= $b['status'] === 'Aman' ? 'btn-primary' : 'btn-accent' ?>" onclick="openStokDetailModal(<?= $bid ?>, 'mutasi')">
+                                                + Restock / Koreksi
+                                            </button>
+                                        <?php elseif ($mode === 'awal'): ?>
+                                            <button type="button" class="btn btn-sm <?= $b['status'] === 'Aman' ? '' : 'btn-accent' ?>" onclick="openStokDetailModal(<?= $bid ?>, 'mutasi')">
+                                                Sesuaikan
+                                            </button>
+                                        <?php else: /* mode === 'darurat' */ ?>
+                                            <?php if (in_array($b['status'], ['Habis', 'Kritis'], true)): ?>
+                                                <form action="<?= site_url('stok/nonaktifkan-menu/' . $bid) ?>" method="post">
+                                                    <?= csrf_field() ?>
+                                                    <button type="submit" class="btn btn-sm btn-danger-soft">Nonaktifkan Menu</button>
+                                                </form>
+                                            <?php endif; ?>
+                                            <form action="<?= site_url('stok/lapor-menipis/' . $bid) ?>" method="post">
+                                                <?= csrf_field() ?>
+                                                <button type="submit" class="btn btn-sm <?= $b['status'] === 'Aman' ? '' : 'btn-accent' ?>">Lapor Owner</button>
+                                            </form>
+                                        <?php endif; ?>
+                                    </div>
+                                </td>
+                            </tr>
+                        <?php endif; ?>
+                    <?php endforeach; ?>
+                <?php endif; ?>
             </tbody>
         </table>
     </div>
@@ -161,13 +303,220 @@ $menipisCount  = count(array_filter($alertList, static fn($b) => ($b['status'] ?
 
 <div class="card">
     <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
-        <h3 style="font-size:15px; font-weight:800; margin:0;">Riwayat Pembaruan Stok Terbaru</h3>
+        <h3 style="font-size:15px; font-weight:800; margin:0;">Riwayat Mutasi Stok Terbaru (Otomatis &amp; Manual)</h3>
         <a href="<?= site_url('stok/riwayat') ?>" style="font-size:13px; font-weight:600; color:var(--accent);">Lihat Semua Mutasi →</a>
     </div>
-    <?php foreach ($mutasi as $m): ?>
-        <div style="font-size:13px; color:var(--text-muted); padding:5px 0; border-bottom:1px solid var(--border);">
-            <?= esc($m['waktu']) ?> / <strong style="color:var(--text);"><?= esc($m['keterangan']) ?></strong> / <?= esc($m['sumber']) ?> / <?= esc($m['pelaku']) ?>
-        </div>
-    <?php endforeach; ?>
+    <?php if (empty($mutasi)): ?>
+        <div style="font-size:13px; color:var(--text-muted);">Belum ada riwayat mutasi stok.</div>
+    <?php else: ?>
+        <?php foreach ($mutasi as $m): ?>
+            <div style="font-size:13px; color:var(--text-muted); padding:6px 0; border-bottom:1px solid var(--border);">
+                <?= esc($m['waktu']) ?> · <strong style="color:var(--text);"><?= esc($m['keterangan']) ?></strong> · <?= esc($m['sumber']) ?> · <?= esc($m['pelaku']) ?>
+            </div>
+        <?php endforeach; ?>
+    <?php endif; ?>
 </div>
+
+<!-- Modal Lihat Detail Bahan Baku -->
+<div id="stok-detail-modal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="modal-stok-title" onclick="if (event.target === this) closeStokDetailModal()">
+    <div class="modal-dialog" style="max-width:680px;">
+        <div class="modal-header">
+            <div class="modal-title-row">
+                <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+                    <h2 id="modal-stok-title" style="margin:0; font-size:18px; font-weight:800;">Detail Bahan Baku</h2>
+                    <span id="modal-stok-badge" class="badge badge-green">Aman</span>
+                </div>
+                <button type="button" class="modal-close" aria-label="Tutup modal" onclick="closeStokDetailModal()">&times;</button>
+            </div>
+            <div class="modal-tabs" role="tablist">
+                <button type="button" id="stok-tab-info" class="modal-tab active" role="tab" onclick="switchStokModalTab('info')">Detail &amp; Resep Menu</button>
+                <button type="button" id="stok-tab-mutasi" class="modal-tab" role="tab" onclick="switchStokModalTab('mutasi')"><?= $isOwner ? 'Restock / Koreksi Stok' : 'Sesuaikan Stok Fisik' ?></button>
+                <button type="button" id="stok-tab-riwayat" class="modal-tab" role="tab" onclick="switchStokModalTab('riwayat')">Riwayat Bahan (<span id="modal-stok-riwayat-count">0</span>)</button>
+            </div>
+        </div>
+
+        <div class="modal-body">
+            <!-- Tab 1: Ringkasan & Daftar Menu yang Menggunakan Bahan Ini -->
+            <div id="stok-panel-info">
+                <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(150px, 1fr)); gap:10px; margin-bottom:14px;">
+                    <div class="card" style="padding:12px; box-shadow:none; background:var(--surface-muted);">
+                        <div style="font-size:11.5px; color:var(--text-muted);">Stok Saat Ini</div>
+                        <div id="modal-stok-now" style="font-size:18px; font-weight:800; margin-top:2px;">-</div>
+                    </div>
+                    <div class="card" style="padding:12px; box-shadow:none; background:var(--surface-muted);">
+                        <div style="font-size:11.5px; color:var(--text-muted);">Batas Minimum</div>
+                        <div id="modal-stok-min" style="font-size:18px; font-weight:800; margin-top:2px;">-</div>
+                    </div>
+                    <div class="card" style="padding:12px; box-shadow:none; background:var(--surface-muted);">
+                        <div style="font-size:11.5px; color:var(--text-muted);">Estimasi Sisa Porsi</div>
+                        <div id="modal-stok-porsi" style="font-size:18px; font-weight:800; margin-top:2px;">-</div>
+                    </div>
+                </div>
+
+                <div style="font-weight:800; font-size:14px; margin-bottom:8px;">Daftar Menu yang Menggunakan Bahan Ini</div>
+                <div id="modal-stok-resep-list"></div>
+            </div>
+
+            <!-- Tab 2: Form Restock / Koreksi -->
+            <div id="stok-panel-mutasi" style="display:none;">
+                <form id="modal-stok-mutasi-form" method="post" style="display:grid; gap:12px;">
+                    <?= csrf_field() ?>
+                    <input type="hidden" name="redirect_mode" value="<?= esc($isOwner ? '' : $mode) ?>">
+                    <div>
+                        <label class="form-label" for="modal-jenis-perubahan">Jenis Pembaruan Stok</label>
+                        <select id="modal-jenis-perubahan" name="jenis_perubahan" class="input" onchange="updateMutasiHint()">
+                            <option value="MASUK">MASUK (+) — Restock / Pembelian Bahan Baru</option>
+                            <option value="PENYESUAIAN">PENYESUAIAN (+/-) — Koreksi Selisih Fisik / Bahan Tumpah</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="form-label" for="modal-delta">Jumlah Perubahan (<span id="modal-satuan-label">unit</span>)</label>
+                        <input type="number" step="0.01" id="modal-delta" name="delta" class="input" required>
+                        <div id="modal-mutasi-hint" style="font-size:12px; color:var(--text-muted); margin-top:4px;">
+                            Masukkan angka positif (contoh: 1000) untuk menambah stok masuk.
+                        </div>
+                    </div>
+                    <div>
+                        <label class="form-label" for="modal-keterangan">Keterangan</label>
+                        <input type="text" id="modal-keterangan" name="keterangan" class="input" placeholder="Contoh: Restock supplier pagi / Susu tumpah saat shift">
+                    </div>
+                    <div class="alert alert-success" style="margin:0; font-size:12.5px;">
+                        Menu yang sebelumnya otomatis nonaktif karena kehabisan bahan ini akan <strong>otomatis aktif kembali</strong> jika stok setelah restock sudah mencukupi resep.
+                    </div>
+                </form>
+            </div>
+
+            <!-- Tab 3: Riwayat Khusus Bahan Ini -->
+            <div id="stok-panel-riwayat" style="display:none;">
+                <div id="modal-stok-riwayat-list"></div>
+            </div>
+        </div>
+
+        <div class="modal-footer">
+            <button type="button" class="btn" onclick="closeStokDetailModal()">Tutup</button>
+            <button type="submit" form="modal-stok-mutasi-form" id="modal-stok-submit-btn" class="btn btn-primary" style="display:none;">Simpan Perubahan Stok</button>
+        </div>
+    </div>
+</div>
+
+<script>
+const STOK_DETAIL_DATA = <?= json_encode($stokDetailPayload, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT | JSON_UNESCAPED_UNICODE) ?>;
+
+function escHtml(str) {
+    return String(str ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+}
+
+function fmtNumId(val) {
+    const num = Number(val || 0);
+    return num.toLocaleString('id-ID', { maximumFractionDigits: 2 });
+}
+
+function openStokDetailModal(bahanId, initialTab) {
+    const item = STOK_DETAIL_DATA[bahanId];
+    if (!item) return;
+
+    document.getElementById('modal-stok-title').textContent = item.nama;
+    const badge = document.getElementById('modal-stok-badge');
+    badge.textContent = item.status;
+    badge.className = 'badge ' + (item.status === 'Aman' ? 'badge-green' : ((item.status === 'Kritis' || item.status === 'Habis') ? 'badge-red' : 'badge-amber'));
+
+    document.getElementById('modal-stok-now').textContent = item.stok_text + ' ' + item.satuan;
+    document.getElementById('modal-stok-min').textContent = item.minimum_text + ' ' + item.satuan;
+    document.getElementById('modal-stok-porsi').textContent = item.estimasi_porsi_min === null
+        ? 'Belum ada resep'
+        : (item.estimasi_porsi_min <= 0 ? '0 cup (Habis)' : '~' + item.estimasi_porsi_min + ' cup');
+
+    // Render daftar resep menu
+    const resepEl = document.getElementById('modal-stok-resep-list');
+    if (!item.menu_list || item.menu_list.length === 0) {
+        resepEl.innerHTML = '<div style="font-size:13px; color:var(--text-muted); padding:12px; background:var(--surface-muted); border-radius:10px;">Bahan ini belum dihubungkan ke resep menu mana pun. Atur komposisi resep pada halaman <strong>Katalog Menu &amp; Bahan</strong>.</div>';
+    } else {
+        let rowsHtml = '';
+        item.menu_list.forEach(m => {
+            const statusHtml = !m.stok_cukup
+                ? '<span class="badge badge-red">Stok Kurang (Nonaktif)</span>'
+                : (m.aktif ? '<span class="badge badge-green">Tersedia</span>' : '<span class="badge badge-gray">Nonaktif Manual</span>');
+            rowsHtml += '<tr>'
+                + '<td style="font-weight:700;">' + escHtml(m.nama) + '</td>'
+                + '<td>' + escHtml(fmtNumId(m.takaran)) + ' ' + escHtml(item.satuan) + ' / cup</td>'
+                + '<td>' + (m.estimasi_porsi === null ? '-' : (m.estimasi_porsi + ' cup')) + '</td>'
+                + '<td>' + statusHtml + '</td>'
+                + '</tr>';
+        });
+        resepEl.innerHTML = '<div class="table-wrap"><table>'
+            + '<thead><tr><th>Nama Menu</th><th>Takaran Resep</th><th>Cukup Untuk</th><th>Status Menu</th></tr></thead>'
+            + '<tbody>' + rowsHtml + '</tbody></table></div>';
+    }
+
+    // Set form mutasi
+    const form = document.getElementById('modal-stok-mutasi-form');
+    form.action = item.koreksi_url;
+    document.getElementById('modal-satuan-label').textContent = item.satuan;
+    document.getElementById('modal-delta').value = item.default_delta;
+    document.getElementById('modal-keterangan').value = '';
+    document.getElementById('modal-jenis-perubahan').value = 'MASUK';
+    updateMutasiHint();
+
+    // Render riwayat bahan
+    const riwayatList = item.riwayat || [];
+    document.getElementById('modal-stok-riwayat-count').textContent = String(riwayatList.length);
+    const riwayatEl = document.getElementById('modal-stok-riwayat-list');
+    if (riwayatList.length === 0) {
+        riwayatEl.innerHTML = '<div style="font-size:13px; color:var(--text-muted); padding:12px; background:var(--surface-muted); border-radius:10px;">Belum ada riwayat mutasi tercatat untuk bahan ini.</div>';
+    } else {
+        let html = '';
+        riwayatList.forEach(r => {
+            const isNeg = Number(r.delta || 0) < 0;
+            const deltaText = r.delta_text || r.keterangan || '';
+            const jenis = r.jenis || r.sumber || 'MUTASI';
+            html += '<div style="padding:8px 0; border-bottom:1px solid var(--border); font-size:13px;">'
+                + '<div style="display:flex; justify-content:space-between; gap:8px; align-items:center;">'
+                + '<strong style="color:' + (isNeg ? 'var(--red-text)' : 'var(--green-text)') + ';">' + escHtml(deltaText) + '</strong>'
+                + '<span class="badge badge-gray" style="font-size:11px;">' + escHtml(jenis) + '</span>'
+                + '</div>'
+                + '<div style="font-size:12px; color:var(--text-muted); margin-top:2px;">'
+                + escHtml(r.waktu || '') + ' · ' + escHtml(r.keterangan || '') + ' · ' + escHtml(r.pelaku || 'Sistem')
+                + '</div></div>';
+        });
+        riwayatEl.innerHTML = html;
+    }
+
+    switchStokModalTab(initialTab || 'info');
+    document.getElementById('stok-detail-modal').classList.add('open');
+    document.body.style.overflow = 'hidden';
+}
+
+function closeStokDetailModal() {
+    document.getElementById('stok-detail-modal').classList.remove('open');
+    document.body.style.overflow = '';
+}
+
+function switchStokModalTab(tabName) {
+    ['info', 'mutasi', 'riwayat'].forEach(t => {
+        document.getElementById('stok-tab-' + t)?.classList.toggle('active', t === tabName);
+        const panel = document.getElementById('stok-panel-' + t);
+        if (panel) panel.style.display = t === tabName ? 'block' : 'none';
+    });
+    const submitBtn = document.getElementById('modal-stok-submit-btn');
+    if (submitBtn) submitBtn.style.display = tabName === 'mutasi' ? 'inline-flex' : 'none';
+}
+
+function updateMutasiHint() {
+    const jenis = document.getElementById('modal-jenis-perubahan').value;
+    const hint = document.getElementById('modal-mutasi-hint');
+    if (jenis === 'MASUK') {
+        hint.textContent = 'Masukkan angka positif (contoh: 1000) untuk menambah stok hasil belanja / restock.';
+    } else {
+        hint.textContent = 'Gunakan angka negatif (contoh: -50) jika stok berkurang karena tumpah/rusak, atau positif (contoh: +50) jika stok fisik lebih banyak.';
+    }
+}
+
+document.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape') closeStokDetailModal();
+});
+</script>
 <?= $this->endSection() ?>

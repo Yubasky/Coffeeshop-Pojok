@@ -18,7 +18,7 @@ class PesananService
 {
     public const MAX_UNPAID_ORDERS_PER_CUSTOMER = 2;
     public const ORDER_COOLDOWN_SECONDS         = 15;
-    public const MAX_TOTAL_CUPS_PER_ORDER       = 20;
+    public const MAX_TOTAL_CUPS_PER_ORDER       = 3;
 
     /**
      * Menghasilkan nomor pesanan unik format ORD-YYYYMMDD-NNNN berdasarkan tanggal WIB.
@@ -55,7 +55,7 @@ class PesananService
         }
         if ($totalCup > self::MAX_TOTAL_CUPS_PER_ORDER) {
             throw new RuntimeException(
-                'Total pesanan mandiri maksimal ' . self::MAX_TOTAL_CUPS_PER_ORDER . ' cup per transaksi. Untuk pesanan lebih besar, silakan pesan langsung di kasir.'
+                'Maksimal pemesanan mandiri pelanggan adalah ' . self::MAX_TOTAL_CUPS_PER_ORDER . ' minuman per pesanan. Untuk pesanan lebih dari ' . self::MAX_TOTAL_CUPS_PER_ORDER . ' minuman, silakan pesan langsung di kasir.'
             );
         }
 
@@ -305,8 +305,11 @@ class PesananService
 
     /**
      * Memajukan status pengerjaan Barista secara searah: MENUNGGU -> DIPROSES -> SELESAI (FR-13).
+     * Saat SELESAI, memastikan stok bahan sesuai resep telah terpotong & menyinkronkan ketersediaan menu.
+     *
+     * @return array{pemakaian: array<int, array<string, mixed>>, dinonaktifkan: string[]}
      */
-    public function transisiStatusBarista(int $pesananId, int $stafId, string $statusTujuan): void
+    public function transisiStatusBarista(int $pesananId, int $stafId, string $statusTujuan): array
     {
         $statusTujuan = strtoupper(trim($statusTujuan));
         if (! in_array($statusTujuan, ['DIPROSES', 'SELESAI'], true)) {
@@ -381,7 +384,17 @@ class PesananService
                 'Status pesanan ' . $pesanan['nomor_pesanan'] . ' diperbarui ke ' . $statusTujuan
             );
 
+            $stokInfo = ['pemakaian' => [], 'dinonaktifkan' => []];
+            if ($statusTujuan === 'SELESAI') {
+                $stokInfo = (new StokService())->pastikanStokPesananTerpotong($pesananId, $stafId, $db);
+            }
+
             $db->transCommit();
+
+            return [
+                'pemakaian'     => $stokInfo['pemakaian'] ?? [],
+                'dinonaktifkan' => $stokInfo['dinonaktifkan'] ?? [],
+            ];
         } catch (Throwable $e) {
             $db->transRollback();
             throw $e;
@@ -678,10 +691,19 @@ class PesananService
             $menuById[(int) $m['menu_id']] = $m;
         }
 
+        $stokMap = (new StokService())->getStatusKetersediaanMenuMap($db);
+
         foreach ($normalizedItems as $ni) {
             $m = $menuById[$ni['menu_id']] ?? null;
             if (! $m || ! DbHelper::toBool($m['aktif'])) {
-                throw new RuntimeException('Salah satu menu yang dipilih tidak ditemukan atau sedang nonaktif.');
+                throw new RuntimeException('Salah satu menu yang dipilih sedang tidak tersedia / nonaktif.');
+            }
+            $stokInfo = $stokMap[$ni['menu_id']] ?? null;
+            if ($stokInfo !== null && ! $stokInfo['tersedia']) {
+                throw new RuntimeException('Menu "' . $m['nama'] . '" sedang tidak tersedia karena bahan bakunya habis.');
+            }
+            if ($stokInfo !== null && $stokInfo['estimasi_porsi'] !== null && $ni['qty'] > $stokInfo['estimasi_porsi']) {
+                throw new RuntimeException('Stok bahan untuk "' . $m['nama'] . '" saat ini hanya mencukupi maksimal ' . $stokInfo['estimasi_porsi'] . ' cup.');
             }
         }
 

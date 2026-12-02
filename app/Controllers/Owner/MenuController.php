@@ -10,6 +10,7 @@ use App\Models\MenuModel;
 use App\Models\ResepMenuModel;
 use App\Services\DbHelper;
 use App\Services\MockDataService;
+use App\Services\StokService;
 use App\Services\UiHelper;
 use Config\Database;
 
@@ -29,21 +30,29 @@ class MenuController extends BaseController
         $kategori = strtoupper((string) ($this->request->getGet('kategori') ?? 'SEMUA'));
 
         if (DbHelper::isReady()) {
+            $stokService   = new StokService();
+            $stokService->sinkronkanKetersediaanMenu(null, null, false);
             $menuModel     = new MenuModel();
             $rows          = $menuModel->filterMenus(null, $kategori, $search);
             $totalAllMenus = $menuModel->countAllResults();
             $resepByMenu   = (new ResepMenuModel())->getAllGroupedByMenu();
             $daftarBahan   = (new BahanBakuModel())->orderBy('nama', 'ASC')->findAll();
+            $stokStatusMap = $stokService->getStatusKetersediaanMenuMap();
 
-            $menus = array_map(static function (array $m): array {
+            $menus = array_map(static function (array $m) use ($stokStatusMap): array {
+                $mid      = (int) $m['menu_id'];
+                $stokInfo = $stokStatusMap[$mid] ?? ['tersedia' => true, 'bahan_kurang' => [], 'estimasi_porsi' => null];
                 return [
-                    'id'        => (int) $m['menu_id'],
-                    'nama'      => $m['nama'],
-                    'kategori'  => $m['kategori'],
-                    'harga'     => (int) $m['harga'],
-                    'deskripsi' => $m['deskripsi'] ?? '',
-                    'foto_url'  => $m['foto_url'] ?? null,
-                    'aktif'     => DbHelper::toBool($m['aktif']),
+                    'id'             => $mid,
+                    'nama'           => $m['nama'],
+                    'kategori'       => $m['kategori'],
+                    'harga'          => (int) $m['harga'],
+                    'deskripsi'      => $m['deskripsi'] ?? '',
+                    'foto_url'       => $m['foto_url'] ?? null,
+                    'aktif'          => DbHelper::toBool($m['aktif']),
+                    'stok_tersedia'  => $stokInfo['tersedia'],
+                    'bahan_kurang'   => $stokInfo['bahan_kurang'],
+                    'estimasi_porsi' => $stokInfo['estimasi_porsi'],
                 ];
             }, $rows);
 
@@ -388,6 +397,17 @@ class MenuController extends BaseController
             }
 
             $statusBaru = ! DbHelper::toBool($menu['aktif']);
+            if ($statusBaru) {
+                $stokMap  = (new StokService())->getStatusKetersediaanMenuMap();
+                $stokInfo = $stokMap[$id] ?? null;
+                if ($stokInfo !== null && ! $stokInfo['tersedia']) {
+                    return redirect()->to('/owner/menu')->with(
+                        'error',
+                        'Menu "' . $menu['nama'] . '" tidak dapat diaktifkan karena stok bahan belum mencukupi: '
+                        . implode(', ', $stokInfo['bahan_kurang']) . '. Silakan restock di halaman Stok Bahan Baku terlebih dahulu.'
+                    );
+                }
+            }
             $statusText = $statusBaru ? 'Aktif' : 'Nonaktif';
 
             $menuModel->update($id, [
@@ -469,14 +489,16 @@ class MenuController extends BaseController
         ], true);
 
         $user = session()->get('user');
+        $userId = isset($user['id']) ? (int) $user['id'] : null;
         (new LogAktivitasModel())->catat(
-            isset($user['id']) ? (int) $user['id'] : null,
+            $userId,
             'TAMBAH_RESEP_MENU',
             'resep_menu',
             $resepId,
             ['menu' => $menu['nama'], 'bahan' => $bahan['nama'], 'jumlah' => $jumlah],
             'Menambah bahan "' . $bahan['nama'] . '" (' . $jumlah . ' ' . $bahan['satuan'] . ') ke resep ' . $menu['nama']
         );
+        (new StokService())->sinkronkanKetersediaanMenu(null, $userId, false);
 
         return redirect()->to('/owner/menu?edit=' . $menuId . '&tab=resep')
             ->with('success', 'Bahan "' . $bahan['nama'] . '" ditambahkan ke resep "' . $menu['nama'] . '".');
@@ -504,15 +526,17 @@ class MenuController extends BaseController
             'waktu_diperbarui'  => date('Y-m-d H:i:sP'),
         ]);
 
-        $user = session()->get('user');
+        $user   = session()->get('user');
+        $userId = isset($user['id']) ? (int) $user['id'] : null;
         (new LogAktivitasModel())->catat(
-            isset($user['id']) ? (int) $user['id'] : null,
+            $userId,
             'UBAH_RESEP_MENU',
             'resep_menu',
             $resepId,
             ['menu_id' => $menuId, 'jumlah_lama' => (float) $resep['jumlah_dibutuhkan'], 'jumlah_baru' => round($jumlah, 2)],
             'Mengubah takaran resep #' . $resepId . ' menjadi ' . round($jumlah, 2)
         );
+        (new StokService())->sinkronkanKetersediaanMenu(null, $userId, false);
 
         return redirect()->to('/owner/menu?edit=' . $menuId . '&tab=resep')
             ->with('success', 'Takaran resep berhasil diperbarui.');
@@ -532,15 +556,17 @@ class MenuController extends BaseController
 
         $resepModel->delete($resepId);
 
-        $user = session()->get('user');
+        $user   = session()->get('user');
+        $userId = isset($user['id']) ? (int) $user['id'] : null;
         (new LogAktivitasModel())->catat(
-            isset($user['id']) ? (int) $user['id'] : null,
+            $userId,
             'HAPUS_RESEP_MENU',
             'resep_menu',
             $resepId,
             ['menu_id' => $menuId, 'bahan_baku_id' => (int) $resep['bahan_baku_id']],
             'Menghapus komponen bahan dari resep menu #' . $menuId
         );
+        (new StokService())->sinkronkanKetersediaanMenu(null, $userId, true);
 
         return redirect()->to('/owner/menu?edit=' . $menuId . '&tab=resep')
             ->with('success', 'Komponen bahan dihapus dari resep.');

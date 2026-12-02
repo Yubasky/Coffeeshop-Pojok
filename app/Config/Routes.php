@@ -59,6 +59,7 @@ $routes->group('stok', ['filter' => ['auth', 'role:OWNER,KASIR,BARISTA']], stati
     $routes->get('riwayat', 'StokController::riwayat');
     $routes->post('tambah', 'StokController::store');
     $routes->post('koreksi/(:num)', 'StokController::koreksi/$1');
+    $routes->post('opname-fisik/(:num)', 'StokController::opnameFisik/$1');
     $routes->post('lapor-menipis/(:num)', 'StokController::laporMenipis/$1');
     $routes->post('nonaktifkan-menu/(:num)', 'StokController::nonaktifkanMenuTerkait/$1');
     $routes->post('opname-shift', 'StokController::opnameShift');
