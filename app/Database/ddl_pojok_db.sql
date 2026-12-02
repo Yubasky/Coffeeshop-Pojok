@@ -55,6 +55,8 @@ CREATE TABLE menu (
     harga            INTEGER      NOT NULL,
     deskripsi        TEXT         NULL,
     foto_url         VARCHAR(255) NULL,
+    foto_mime        VARCHAR(64)  NULL,
+    foto_data        TEXT         NULL,
     aktif            BOOLEAN      NOT NULL DEFAULT TRUE,
     waktu_dibuat     TIMESTAMPTZ  NOT NULL DEFAULT CURRENT_TIMESTAMP,
     waktu_diperbarui TIMESTAMPTZ  NOT NULL DEFAULT CURRENT_TIMESTAMP,

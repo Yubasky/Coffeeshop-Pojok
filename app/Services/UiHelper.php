@@ -129,7 +129,7 @@ class UiHelper
     }
 
     /**
-     * Mengembalikan URL gambar menu yang valid apabila file fisik tersedia di Gambar_Menu/ atau public/.
+     * Mengembalikan URL gambar menu yang valid (endpoint database, data URI, atau aset public yang tersedia).
      */
     public static function menuImageUrl(?string $fotoUrl): ?string
     {
@@ -138,21 +138,21 @@ class UiHelper
             return null;
         }
 
+        if (str_starts_with($raw, 'data:image/')) {
+            return $raw;
+        }
+
         if (str_starts_with($raw, 'http://') || str_starts_with($raw, 'https://')) {
             return $raw;
         }
 
         $rel = ltrim(str_replace('\\', '/', $raw), '/');
-        if (str_starts_with($rel, 'Gambar_Menu/')) {
-            $file = basename($rel);
-            $disk = rtrim(ROOTPATH, DIRECTORY_SEPARATOR) . DIRECTORY_SEPARATOR . 'Gambar_Menu' . DIRECTORY_SEPARATOR . $file;
-            if ($file !== '' && is_file($disk)) {
-                return site_url('Gambar_Menu/' . rawurlencode($file));
-            }
-            return null;
+        if (str_starts_with($rel, 'menu/gambar/')) {
+            return site_url($rel);
         }
 
-        $publicDisk = rtrim(FCPATH, DIRECTORY_SEPARATOR) . DIRECTORY_SEPARATOR . str_replace('/', DIRECTORY_SEPARATOR, $rel);
+        $publicPath = parse_url($rel, PHP_URL_PATH) ?: $rel;
+        $publicDisk = rtrim(FCPATH, DIRECTORY_SEPARATOR) . DIRECTORY_SEPARATOR . str_replace('/', DIRECTORY_SEPARATOR, ltrim($publicPath, '/'));
         if (is_file($publicDisk)) {
             return base_url($rel);
         }
@@ -161,7 +161,7 @@ class UiHelper
     }
 
     /**
-     * Render thumbnail gambar menu (foto asli di Gambar_Menu atau fallback ilustrasi SVG).
+     * Render thumbnail gambar menu (foto tersimpan di database atau fallback ilustrasi SVG).
      */
     public static function menuThumbHtml(array $menu): string
     {

@@ -4,7 +4,7 @@
 <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px; margin-bottom:16px;">
     <div>
         <h1 style="font-size:26px; font-weight:800; margin:0;">Katalog Menu &amp; Resep Bahan</h1>
-        <p style="font-size:13px; color:var(--text-muted); margin:2px 0 0;">Kelola katalog menu, gambar menu (<code>Gambar_Menu</code>), dan takaran bahan baku per porsi pada tabel <code>resep_menu</code> (FR-14, FR-15, FR-23).</p>
+        <p style="font-size:13px; color:var(--text-muted); margin:2px 0 0;">Kelola katalog menu, gambar menu (tersimpan di database), dan takaran bahan baku per porsi pada tabel <code>resep_menu</code> (FR-14, FR-15, FR-23).</p>
     </div>
     <button type="button" class="btn btn-primary btn-sm" onclick="document.getElementById('form-tambah-menu').style.display='block'">+ Tambah Menu Baru</button>
 </div>
@@ -39,7 +39,7 @@
                 <img id="preview-tambah-menu" src="" alt="Preview" style="display:none; width:44px; height:44px; border-radius:8px; object-fit:cover; border:1px solid var(--border); flex:0 0 auto;">
                 <input type="file" name="gambar" class="input" accept="image/jpeg,image/png,image/webp,image/gif" style="padding:7px 10px;" onchange="previewMenuImage(this, 'preview-tambah-menu')">
             </div>
-            <div style="font-size:11.5px; color:var(--text-muted); margin-top:4px;">JPG, PNG, WEBP, GIF · Maks 5 MB · Tersimpan di <code>Gambar_Menu</code></div>
+            <div style="font-size:11.5px; color:var(--text-muted); margin-top:4px;">JPG, PNG, WEBP, GIF · Maks 5 MB · Tersimpan di database</div>
         </div>
         <div style="display:flex; gap:6px;">
             <button type="submit" class="btn btn-primary">Simpan</button>
@@ -174,7 +174,7 @@
                                 <input type="text" name="deskripsi" value="<?= esc($m['deskripsi'] ?? '') ?>" class="input" placeholder="Opsional: penjelasan racikan">
                             </div>
                             <div style="grid-column:span 2;">
-                                <label class="form-label">Gambar Menu (Simpan ke <code>Gambar_Menu</code>)</label>
+                                <label class="form-label">Gambar Menu (Tersimpan di database)</label>
                                 <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
                                     <img id="preview-edit-menu-<?= $menuId ?>" src="<?= $currentImgUrl !== null ? esc($currentImgUrl) : '' ?>" alt="<?= esc($m['nama']) ?>" style="<?= $currentImgUrl !== null ? 'display:block;' : 'display:none;' ?> width:48px; height:48px; border-radius:8px; object-fit:cover; border:1px solid var(--border); flex:0 0 auto;">
                                     <input type="file" name="gambar" class="input" accept="image/jpeg,image/png,image/webp,image/gif" style="flex:1; min-width:200px; padding:7px 10px;" onchange="previewMenuImage(this, 'preview-edit-menu-<?= $menuId ?>')">

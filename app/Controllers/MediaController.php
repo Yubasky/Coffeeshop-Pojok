@@ -2,6 +2,8 @@
 
 namespace App\Controllers;
 
+use App\Models\MenuModel;
+use App\Services\DbHelper;
 use CodeIgniter\Exceptions\PageNotFoundException;
 use CodeIgniter\HTTP\ResponseInterface;
 
@@ -15,36 +17,37 @@ class MediaController extends BaseController
     ];
 
     /**
-     * Sajikan gambar menu yang tersimpan di folder ROOTPATH/Gambar_Menu.
+     * Sajikan gambar menu yang tersimpan di kolom foto_data (base64) pada tabel menu.
      */
-    public function gambarMenu(string $filename): ResponseInterface
+    public function menuGambar(int $menuId): ResponseInterface
     {
-        $safeName = basename($filename);
-        if ($safeName === '' || $safeName !== $filename || str_contains($safeName, '..')) {
+        if (! DbHelper::isReady()) {
             throw PageNotFoundException::forPageNotFound();
         }
 
-        $path = rtrim(ROOTPATH, DIRECTORY_SEPARATOR) . DIRECTORY_SEPARATOR . 'Gambar_Menu' . DIRECTORY_SEPARATOR . $safeName;
-        if (! is_file($path) || ! is_readable($path)) {
+        $row = (new MenuModel())
+            ->select('foto_mime, foto_data')
+            ->find($menuId);
+
+        if (! $row || empty($row['foto_data'])) {
             throw PageNotFoundException::forPageNotFound();
         }
 
-        $finfo = new \finfo(FILEINFO_MIME_TYPE);
-        $mime  = (string) $finfo->file($path);
+        $mime = (string) ($row['foto_mime'] ?? '');
         if (! in_array($mime, self::ALLOWED_MIMES, true)) {
             throw PageNotFoundException::forPageNotFound();
         }
 
-        $contents = file_get_contents($path);
-        if ($contents === false) {
+        $bytes = base64_decode((string) $row['foto_data'], true);
+        if ($bytes === false || $bytes === '') {
             throw PageNotFoundException::forPageNotFound();
         }
 
         return $this->response
             ->setStatusCode(200)
             ->setHeader('Content-Type', $mime)
-            ->setHeader('Content-Length', (string) strlen($contents))
+            ->setHeader('Content-Length', (string) strlen($bytes))
             ->setHeader('Cache-Control', 'public, max-age=86400')
-            ->setBody($contents);
+            ->setBody($bytes);
     }
 }

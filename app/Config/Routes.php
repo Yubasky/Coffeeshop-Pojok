@@ -12,8 +12,8 @@ $routes->get('register', 'AuthController::register');
 $routes->post('register', 'AuthController::attemptRegister');
 $routes->get('logout', 'AuthController::logout');
 
-// Media gambar menu (disajikan dari folder Gambar_Menu di root proyek)
-$routes->get('Gambar_Menu/(:segment)', 'MediaController::gambarMenu/$1');
+// Media gambar menu (disajikan langsung dari database PostgreSQL)
+$routes->get('menu/gambar/(:num)', 'MediaController::menuGambar/$1');
 
 // Pelanggan (FR-05 - FR-07)
 $routes->group('pelanggan', ['filter' => ['auth', 'role:PELANGGAN']], static function ($routes) {

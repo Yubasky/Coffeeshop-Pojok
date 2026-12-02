@@ -15,13 +15,12 @@ use Config\Database;
 
 class MenuController extends BaseController
 {
-    private const GAMBAR_DIR      = 'Gambar_Menu';
     private const MAX_IMAGE_BYTES = 5242880; // 5 MB
-    private const MIME_TO_EXT     = [
-        'image/jpeg' => 'jpg',
-        'image/png'  => 'png',
-        'image/webp' => 'webp',
-        'image/gif'  => 'gif',
+    private const ALLOWED_MIMES   = [
+        'image/jpeg',
+        'image/png',
+        'image/webp',
+        'image/gif',
     ];
 
     public function index()
@@ -104,26 +103,34 @@ class MenuController extends BaseController
                 return redirect()->back()->with('error', 'Menu "' . $nama . '" sudah terdaftar.');
             }
 
-            $upload = $this->uploadMenuImage($nama);
+            $upload = $this->readUploadedMenuImage();
             if ($upload['error'] !== null) {
                 return redirect()->back()->with('error', $upload['error']);
             }
 
-            $now    = date('Y-m-d H:i:sP');
-            $menuId = (int) $menuModel->insert([
+            $now        = date('Y-m-d H:i:sP');
+            $insertData = [
                 'nama'             => $nama,
                 'kategori'         => $katValid,
                 'harga'            => $harga,
                 'deskripsi'        => $deskripsi !== '' ? $deskripsi : null,
-                'foto_url'         => $upload['foto_url'],
+                'foto_url'         => null,
+                'foto_mime'        => $upload['uploaded'] ? $upload['mime'] : null,
+                'foto_data'        => $upload['uploaded'] ? $upload['data'] : null,
                 'aktif'            => 'true',
                 'waktu_dibuat'     => $now,
                 'waktu_diperbarui' => $now,
-            ], true);
+            ];
 
+            $menuId = (int) $menuModel->insert($insertData, true);
             if ($menuId <= 0) {
-                $this->removeMenuImageFile($upload['foto_url']);
                 return redirect()->back()->with('error', 'Gagal menyimpan menu baru.');
+            }
+
+            $fotoUrl = null;
+            if ($upload['uploaded']) {
+                $fotoUrl = 'menu/gambar/' . $menuId . '?v=' . time();
+                $menuModel->update($menuId, ['foto_url' => $fotoUrl]);
             }
 
             $user = session()->get('user');
@@ -132,7 +139,7 @@ class MenuController extends BaseController
                 'TAMBAH_MENU',
                 'menu',
                 $menuId,
-                ['nama' => $nama, 'kategori' => $katValid, 'harga' => $harga, 'foto_url' => $upload['foto_url']],
+                ['nama' => $nama, 'kategori' => $katValid, 'harga' => $harga, 'ada_gambar' => $upload['uploaded']],
                 'Menambah menu baru "' . $nama . '" (Rp ' . number_format($harga, 0, ',', '.') . ')'
             );
 
@@ -147,7 +154,7 @@ class MenuController extends BaseController
             }
         }
 
-        $upload = $this->uploadMenuImage($nama);
+        $upload = $this->readUploadedMenuImage();
         if ($upload['error'] !== null) {
             return redirect()->back()->with('error', $upload['error']);
         }
@@ -155,6 +162,7 @@ class MenuController extends BaseController
         $maxId      = empty($menus) ? 0 : max(array_map(static fn($m) => (int) ($m['id'] ?? 0), $menus));
         $newId      = $maxId + 1;
         $bahanUtama = UiHelper::bahanUtamaForMenu($nama, $katValid);
+        $fotoUrl    = $upload['uploaded'] ? ('data:' . $upload['mime'] . ';base64,' . $upload['data']) : null;
 
         array_unshift($menus, [
             'id'          => $newId,
@@ -162,7 +170,7 @@ class MenuController extends BaseController
             'kategori'    => $katValid,
             'harga'       => $harga,
             'deskripsi'   => $deskripsi,
-            'foto_url'    => $upload['foto_url'],
+            'foto_url'    => $fotoUrl,
             'aktif'       => true,
             'bahan_utama' => $bahanUtama,
         ]);
@@ -208,32 +216,30 @@ class MenuController extends BaseController
                 return redirect()->back()->with('error', 'Nama menu "' . $nama . '" sudah digunakan oleh menu lain.');
             }
 
-            $upload = $this->uploadMenuImage($nama);
+            $upload = $this->readUploadedMenuImage();
             if ($upload['error'] !== null) {
                 return redirect()->back()->with('error', $upload['error']);
             }
 
-            $fotoLama = $menu['foto_url'] ?? null;
-            if ($upload['uploaded']) {
-                $fotoBaru = $upload['foto_url'];
-            } elseif ($hapusGambar) {
-                $fotoBaru = null;
-            } else {
-                $fotoBaru = $fotoLama;
-            }
-
-            $menuModel->update($id, [
+            $updateData = [
                 'nama'             => $nama,
                 'kategori'         => $katValid,
                 'harga'            => $harga,
                 'deskripsi'        => $deskripsi !== '' ? $deskripsi : null,
-                'foto_url'         => $fotoBaru,
                 'waktu_diperbarui' => date('Y-m-d H:i:sP'),
-            ]);
+            ];
 
-            if (($upload['uploaded'] || $hapusGambar) && $fotoLama && $fotoLama !== $fotoBaru) {
-                $this->removeMenuImageFile($fotoLama, $id);
+            if ($upload['uploaded']) {
+                $updateData['foto_mime'] = $upload['mime'];
+                $updateData['foto_data'] = $upload['data'];
+                $updateData['foto_url']  = 'menu/gambar/' . $id . '?v=' . time();
+            } elseif ($hapusGambar) {
+                $updateData['foto_mime'] = null;
+                $updateData['foto_data'] = null;
+                $updateData['foto_url']  = null;
             }
+
+            $menuModel->update($id, $updateData);
 
             $user = session()->get('user');
             (new LogAktivitasModel())->catat(
@@ -246,7 +252,6 @@ class MenuController extends BaseController
                     'nama_baru' => $nama,
                     'kategori'  => $katValid,
                     'harga'     => $harga,
-                    'foto_url'  => $fotoBaru,
                 ],
                 'Memperbarui detail menu "' . $nama . '" (Rp ' . number_format($harga, 0, ',', '.') . ')'
             );
@@ -271,14 +276,14 @@ class MenuController extends BaseController
             return redirect()->back()->with('error', 'Menu tidak ditemukan.');
         }
 
-        $upload = $this->uploadMenuImage($nama);
+        $upload = $this->readUploadedMenuImage();
         if ($upload['error'] !== null) {
             return redirect()->back()->with('error', $upload['error']);
         }
 
         $fotoLama = $menus[$foundIx]['foto_url'] ?? null;
         if ($upload['uploaded']) {
-            $fotoBaru = $upload['foto_url'];
+            $fotoBaru = 'data:' . $upload['mime'] . ';base64,' . $upload['data'];
         } elseif ($hapusGambar) {
             $fotoBaru = null;
         } else {
@@ -293,10 +298,6 @@ class MenuController extends BaseController
         $menus[$foundIx]['bahan_utama'] = UiHelper::bahanUtamaForMenu($nama, $katValid);
 
         session()->set('mock_menus', $menus);
-
-        if (($upload['uploaded'] || $hapusGambar) && $fotoLama && $fotoLama !== $fotoBaru) {
-            $this->removeMenuImageFile($fotoLama, $id);
-        }
 
         $user = session()->get('user');
         MockDataService::addAudit($user['nama'] . ' / Owner', 'Ubah Menu', $nama . ' (Rp ' . number_format($harga, 0, ',', '.') . ')');
@@ -335,8 +336,6 @@ class MenuController extends BaseController
             }
             $db->transCommit();
 
-            $this->removeMenuImageFile($menu['foto_url'] ?? null, $id);
-
             $user = session()->get('user');
             (new LogAktivitasModel())->catat(
                 isset($user['id']) ? (int) $user['id'] : null,
@@ -372,8 +371,6 @@ class MenuController extends BaseController
         $cart = session()->get('mock_cart') ?? [];
         $cart = array_values(array_filter($cart, static fn($c) => (int) ($c['menu_id'] ?? 0) !== $id));
         session()->set('mock_cart', $cart);
-
-        $this->removeMenuImageFile($deleted['foto_url'] ?? null, $id);
 
         $user = session()->get('user');
         MockDataService::addAudit($user['nama'] . ' / Owner', 'Hapus Menu', (string) $deleted['nama']);
@@ -605,81 +602,41 @@ class MenuController extends BaseController
     }
 
     /**
-     * Validasi dan simpan file gambar menu ke folder ROOTPATH/Gambar_Menu.
+     * Validasi dan baca konten gambar menu ke base64 untuk disimpan di database (tanpa file lokal).
      *
-     * @return array{uploaded: bool, foto_url: ?string, error: ?string}
+     * @return array{uploaded: bool, mime: ?string, data: ?string, error: ?string}
      */
-    private function uploadMenuImage(string $namaMenu): array
+    private function readUploadedMenuImage(): array
     {
         $file = $this->request->getFile('gambar');
         if (! $file || $file->getError() === UPLOAD_ERR_NO_FILE) {
-            return ['uploaded' => false, 'foto_url' => null, 'error' => null];
+            return ['uploaded' => false, 'mime' => null, 'data' => null, 'error' => null];
         }
 
         if (! $file->isValid()) {
-            return ['uploaded' => false, 'foto_url' => null, 'error' => 'Upload gambar gagal: ' . $file->getErrorString()];
+            return ['uploaded' => false, 'mime' => null, 'data' => null, 'error' => 'Upload gambar gagal: ' . $file->getErrorString()];
         }
 
         if ($file->getSize() > self::MAX_IMAGE_BYTES) {
-            return ['uploaded' => false, 'foto_url' => null, 'error' => 'Ukuran gambar maksimal 5 MB.'];
+            return ['uploaded' => false, 'mime' => null, 'data' => null, 'error' => 'Ukuran gambar maksimal 5 MB.'];
         }
 
         $mime = (string) $file->getMimeType();
-        if (! isset(self::MIME_TO_EXT[$mime])) {
-            return ['uploaded' => false, 'foto_url' => null, 'error' => 'Format gambar harus JPG, PNG, WEBP, atau GIF.'];
+        if (! in_array($mime, self::ALLOWED_MIMES, true)) {
+            return ['uploaded' => false, 'mime' => null, 'data' => null, 'error' => 'Format gambar harus JPG, PNG, WEBP, atau GIF.'];
         }
 
-        $slug = strtolower(trim((string) preg_replace('/[^a-zA-Z0-9]+/', '-', $namaMenu), '-'));
-        if ($slug === '') {
-            $slug = 'menu';
-        }
-        $slug    = substr($slug, 0, 50);
-        $newName = $slug . '-' . date('YmdHis') . '-' . bin2hex(random_bytes(3)) . '.' . self::MIME_TO_EXT[$mime];
-
-        $targetDir = rtrim(ROOTPATH, DIRECTORY_SEPARATOR) . DIRECTORY_SEPARATOR . self::GAMBAR_DIR;
-        if (! is_dir($targetDir) && ! mkdir($targetDir, 0755, true) && ! is_dir($targetDir)) {
-            return ['uploaded' => false, 'foto_url' => null, 'error' => 'Folder Gambar_Menu tidak dapat dibuat.'];
+        $tmpPath = $file->getTempName();
+        $bytes   = $tmpPath !== '' && is_file($tmpPath) ? file_get_contents($tmpPath) : false;
+        if ($bytes === false || $bytes === '') {
+            return ['uploaded' => false, 'mime' => null, 'data' => null, 'error' => 'File gambar tidak dapat dibaca.'];
         }
 
-        $file->move($targetDir, $newName);
-
-        return ['uploaded' => true, 'foto_url' => self::GAMBAR_DIR . '/' . $newName, 'error' => null];
-    }
-
-    /**
-     * Hapus file gambar di folder Gambar_Menu jika tidak lagi dipakai oleh menu lain.
-     */
-    private function removeMenuImageFile(?string $fotoUrl, ?int $excludeMenuId = null): void
-    {
-        $raw = ltrim(str_replace('\\', '/', trim((string) $fotoUrl)), '/');
-        if ($raw === '' || ! str_starts_with($raw, self::GAMBAR_DIR . '/')) {
-            return;
-        }
-
-        if (DbHelper::isReady()) {
-            $builder = (new MenuModel())->where('foto_url', $raw);
-            if ($excludeMenuId !== null) {
-                $builder->where('menu_id !=', $excludeMenuId);
-            }
-            if ($builder->countAllResults() > 0) {
-                return;
-            }
-        } else {
-            foreach (MockDataService::getMenus() as $m) {
-                if ($excludeMenuId !== null && (int) ($m['id'] ?? 0) === $excludeMenuId) {
-                    continue;
-                }
-                $other = ltrim(str_replace('\\', '/', trim((string) ($m['foto_url'] ?? ''))), '/');
-                if ($other === $raw) {
-                    return;
-                }
-            }
-        }
-
-        $file = basename($raw);
-        $disk = rtrim(ROOTPATH, DIRECTORY_SEPARATOR) . DIRECTORY_SEPARATOR . self::GAMBAR_DIR . DIRECTORY_SEPARATOR . $file;
-        if ($file !== '' && is_file($disk)) {
-            @unlink($disk);
-        }
+        return [
+            'uploaded' => true,
+            'mime'     => $mime,
+            'data'     => base64_encode($bytes),
+            'error'    => null,
+        ];
     }
 }

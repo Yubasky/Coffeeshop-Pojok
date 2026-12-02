@@ -30,12 +30,13 @@ final class OwnerMenuCrudTest extends CIUnitTestCase
         $result->assertSee('Tambah Menu Baru');
         $result->assertSee('Edit Menu');
         $result->assertSee('Hapus Menu');
-        $result->assertSee('Gambar_Menu');
+        $result->assertSee('Tersimpan di database');
         $this->assertStringContainsString('enctype="multipart/form-data"', $result->getBody());
     }
 
-    public function testOwnerCanAddEditAndDeleteMenuAndServeGambarMenu(): void
+    public function testOwnerCanAddEditAndDeleteMenuInMockMode(): void
     {
+
         $session                  = $this->ownerSession;
         $session['last_activity'] = time();
 
@@ -59,21 +60,7 @@ final class OwnerMenuCrudTest extends CIUnitTestCase
         $this->assertNotNull($added);
         $savedSession = $_SESSION;
 
-        // 2. Uji MediaController menyajikan gambar dari ROOTPATH/Gambar_Menu
-        $testImgName = 'phpunit-test-' . bin2hex(random_bytes(3)) . '.png';
-        $testImgPath = ROOTPATH . 'Gambar_Menu' . DIRECTORY_SEPARATOR . $testImgName;
-        $pngBytes    = base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=');
-        file_put_contents($testImgPath, $pngBytes);
-
-        try {
-            $mediaRes = $this->get('Gambar_Menu/' . $testImgName);
-            $mediaRes->assertOK();
-            $this->assertSame('image/png', $mediaRes->response()->getHeaderLine('Content-Type'));
-        } finally {
-            @unlink($testImgPath);
-        }
-
-        // 3. Edit menu (nama, kategori, harga, deskripsi)
+        // 2. Edit menu (nama, kategori, harga, deskripsi)
         $savedSession['last_activity'] = time();
         $editRes                       = $this->withSession($savedSession)->post('owner/menu/' . $added['id'] . '/update', [
             'nama'      => 'Kopi Uji Diedit',
@@ -98,7 +85,7 @@ final class OwnerMenuCrudTest extends CIUnitTestCase
         $this->assertSame(27500, $edited['harga']);
         $this->assertSame('Deskripsi terbaru', $edited['deskripsi']);
 
-        // 4. Hapus menu
+        // 3. Hapus menu
         $savedSession                  = $_SESSION;
         $savedSession['last_activity'] = time();
         $delRes                        = $this->withSession($savedSession)->post('owner/menu/' . $added['id'] . '/hapus');
@@ -107,5 +94,16 @@ final class OwnerMenuCrudTest extends CIUnitTestCase
         $menusAfterDelete = session()->get('mock_menus') ?? [];
         $stillExists      = array_filter($menusAfterDelete, static fn($m) => (int) ($m['id'] ?? 0) === (int) $added['id']);
         $this->assertEmpty($stillExists);
+    }
+
+    public function testUiHelperSupportsDatabaseAndDataUriImages(): void
+    {
+        $dbUrl = \App\Services\UiHelper::menuImageUrl('menu/gambar/12?v=123');
+        $this->assertNotNull($dbUrl);
+        $this->assertStringContainsString('menu/gambar/12', $dbUrl);
+
+        $dataUri = 'data:image/png;base64,iVBORw0KGgo=';
+        $this->assertSame($dataUri, \App\Services\UiHelper::menuImageUrl($dataUri));
+        $this->assertNull(\App\Services\UiHelper::menuImageUrl('/uploads/menu/tidak-ada.jpg'));
     }
 }
