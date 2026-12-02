@@ -223,5 +223,16 @@ class UiHelper
 
         return $summary;
     }
+
+    /**
+     * Menghasilkan URL aset publik dengan query string versi berbasis waktu modifikasi file (cache-busting).
+     */
+    public static function assetUrl(string $relativePath): string
+    {
+        $rel      = ltrim(str_replace('\\', '/', $relativePath), '/');
+        $diskPath = rtrim(FCPATH, DIRECTORY_SEPARATOR) . DIRECTORY_SEPARATOR . str_replace('/', DIRECTORY_SEPARATOR, $rel);
+
+        return base_url($rel) . (is_file($diskPath) ? '?v=' . filemtime($diskPath) : '');
+    }
 }
 
