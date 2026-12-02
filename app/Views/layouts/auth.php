@@ -6,73 +6,104 @@
     <title><?= esc($title ?? 'Masuk — Pojok UKM Tanjung Gading') ?></title>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="<?= \App\Services\UiHelper::assetUrl('assets/css/login.css') ?>">
 </head>
 <body class="auth-body">
-    <header class="auth-topbar">
-        <div class="auth-topbar-inner">
-            <div class="brand-lockup">
-                <img class="brand-logo" src="<?= base_url('assets/logo-pojok-ukm.png') ?>" alt="Logo Pojok UKM" width="36" height="36">
-                <span class="brand-title">POJOK UKM</span>
+    <!-- Welcome Splash Loading (tampil pertama kali membuka web dalam sesi) -->
+    <div id="welcome-splash" class="welcome-splash is-hidden" role="status" aria-live="polite" aria-label="Memuat Coffee Pojok">
+        <div class="splash-inner">
+            <div class="splash-logo-wrap">
+                <img class="splash-logo" src="<?= base_url('assets/logo-pojok-ukm.png') ?>" alt="Logo Coffee Pojok" width="64" height="64">
             </div>
-            <a href="<?= site_url('login') ?>" class="topbar-action" onclick="if (typeof switchAuthTab === 'function') { switchAuthTab('masuk'); }">
-                <?= esc($topbarRight ?? 'Tanjung Gading') ?>
-            </a>
+            <h1 class="splash-title">Selamat datang di Coffee Pojok</h1>
+            <p class="splash-subtitle">Pojok UKM Tanjung Gading</p>
+            <div class="splash-loader" aria-hidden="true">
+                <span class="splash-loader-bar"></span>
+            </div>
         </div>
-    </header>
+    </div>
 
-    <?= $this->include('partials/toast') ?>
-
-    <main class="auth-container">
-        <div class="auth-grid">
-            <!-- Panel Info Kedai (Kiri 55% di desktop, bawah di <900px) -->
-            <section class="auth-brand-panel" aria-labelledby="hero-heading">
+    <div class="mobile-wrapper">
+        <div class="mobile-shell">
+            <header class="mobile-topbar">
+                <a href="<?= site_url('login') ?>" class="brand-lockup" onclick="if (typeof switchAuthTab === 'function') { switchAuthTab('masuk'); }">
+                    <img class="brand-logo" src="<?= base_url('assets/logo-pojok-ukm.png') ?>" alt="Logo Pojok UKM" width="32" height="32">
+                    <span class="brand-title">POJOK UKM</span>
+                </a>
                 <span class="status-badge">
                     <span class="status-dot" aria-hidden="true"></span>
-                    Buka · 08.00–22.00 WIB
+                    Buka · 08.00–22.00
                 </span>
+            </header>
 
-                <h1 id="hero-heading" class="auth-hero-title">Pojok UKM<br>Tanjung Gading</h1>
-                <p class="auth-hero-desc">
-                    Pesan kopi dan minuman favorit langsung dari ponsel tanpa perlu antre. Pilih racikan, tentukan Minum di Tempat atau Take Away, dan pantau status pesanan hingga siap dinikmati.
-                </p>
+            <?= $this->include('partials/toast') ?>
 
-                <div class="coffee-highlights">
-                    <div class="highlight-block">
-                        <span class="highlight-eyebrow">Cara pesan</span>
-                        <ol class="order-steps">
-                            <li class="order-step">
-                                <span class="step-num">01</span>
-                                <div>
-                                    <strong>Pilih Menu</strong>
-                                    <span>Katalog kopi &amp; non-kopi diperbarui langsung dari dapur.</span>
-                                </div>
-                            </li>
-                            <li class="order-step">
-                                <span class="step-num">02</span>
-                                <div>
-                                    <strong>Bayar di Kasir / QRIS</strong>
-                                    <span>Konfirmasi pembayaran dan pesanan langsung masuk antrean seduh.</span>
-                                </div>
-                            </li>
-                            <li class="order-step">
-                                <span class="step-num">03</span>
-                                <div>
-                                    <strong>Siap Dinikmati</strong>
-                                    <span>Pantau status racikan hingga pesanan siap diambil.</span>
-                                </div>
-                            </li>
-                        </ol>
+            <main class="mobile-content">
+                <section class="mobile-hero" aria-labelledby="hero-heading">
+                    <h1 id="hero-heading" class="mobile-hero-title">Coffee Pojok</h1>
+                    <p class="mobile-hero-desc">
+                        Pesan kopi favorit dari ponsel tanpa perlu antre. Pilih racikan, tentukan penyajian, dan pantau pesanan Anda.
+                    </p>
+                </section>
+
+                <section id="auth-card" class="auth-form-panel" aria-label="Formulir autentikasi">
+                    <?= $this->renderSection('content') ?>
+                </section>
+
+                <section class="steps-compact" aria-label="Alur pemesanan">
+                    <div class="step-chip">
+                        <span class="step-chip-num">01</span>
+                        <span class="step-chip-text">Pilih Menu</span>
                     </div>
-                </div>
-            </section>
-
-            <!-- Panel Form Masuk / Daftar (Kanan 45% di desktop, atas di <900px) -->
-            <section id="auth-card" class="auth-form-panel" aria-label="Formulir autentikasi">
-                <?= $this->renderSection('content') ?>
-            </section>
+                    <div class="step-chip">
+                        <span class="step-chip-num">02</span>
+                        <span class="step-chip-text">Bayar Kasir / QRIS</span>
+                    </div>
+                    <div class="step-chip">
+                        <span class="step-chip-num">03</span>
+                        <span class="step-chip-text">Siap Diambil</span>
+                    </div>
+                </section>
+            </main>
         </div>
-    </main>
+    </div>
+
+    <script>
+    (function () {
+        var splash = document.getElementById('welcome-splash');
+        if (!splash) return;
+
+        var seenKey = 'pojok_splash_seen';
+        var alreadySeen = false;
+        try {
+            alreadySeen = sessionStorage.getItem(seenKey) === '1';
+        } catch (e) {
+            alreadySeen = false;
+        }
+
+        if (alreadySeen) {
+            splash.remove();
+            return;
+        }
+
+        splash.classList.remove('is-hidden');
+        try {
+            sessionStorage.setItem(seenKey, '1');
+        } catch (e) {
+            // Abaikan jika storage diblokir
+        }
+
+        var reduceMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+        var duration = reduceMotion ? 250 : 5000;
+
+        setTimeout(function () {
+            splash.classList.add('is-leaving');
+            setTimeout(function () {
+                splash.remove();
+            }, reduceMotion ? 50 : 380);
+        }, duration);
+    })();
+    </script>
 </body>
 </html>
