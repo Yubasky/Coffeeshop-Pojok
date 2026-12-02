@@ -158,6 +158,18 @@ class KatalogController extends BaseController
             return redirect()->back()->with('error', 'Menu tidak ditemukan atau sedang nonaktif.');
         }
 
+        if ($action === 'buy_now') {
+            session()->set('buy_now_item', [
+                'menu_id' => $foundMenu['id'],
+                'nama'    => $foundMenu['nama'],
+                'harga'   => $foundMenu['harga'],
+                'qty'     => $qty,
+                'catatan' => '',
+            ]);
+
+            return redirect()->to('/pelanggan/checkout?mode=buy_now');
+        }
+
         $cart    = session()->get('mock_cart') ?? [];
         $updated = false;
         foreach ($cart as &$item) {
@@ -181,10 +193,6 @@ class KatalogController extends BaseController
 
         session()->set('mock_cart', $cart);
 
-        if ($action === 'buy_now') {
-            return redirect()->to('/pelanggan/checkout');
-        }
-
         return redirect()->to('/pelanggan/menu/' . $foundMenu['id'])
             ->with('success', $foundMenu['nama'] . ($qty > 1 ? ' (' . $qty . '×)' : '') . ' ditambahkan ke keranjang.');
     }
@@ -197,14 +205,42 @@ class KatalogController extends BaseController
 
         $menuId = (int) $this->request->getPost('menu_id');
         $delta  = (int) $this->request->getPost('delta');
+        $mode   = (string) ($this->request->getPost('mode') ?? 'cart') === 'buy_now' ? 'buy_now' : 'cart';
+        $remove = (string) ($this->request->getPost('remove') ?? '') === '1';
+
+        if ($mode === 'buy_now') {
+            $buyNow = session()->get('buy_now_item');
+            if (! is_array($buyNow) || (int) ($buyNow['menu_id'] ?? 0) !== $menuId) {
+                return redirect()->to('/pelanggan/katalog');
+            }
+
+            if ($remove) {
+                session()->remove('buy_now_item');
+                return redirect()->to('/pelanggan/katalog');
+            }
+
+            $newQty = (int) ($buyNow['qty'] ?? 1) + $delta;
+            if ($newQty <= 0) {
+                session()->remove('buy_now_item');
+                return redirect()->to('/pelanggan/katalog');
+            }
+
+            $buyNow['qty'] = min(99, $newQty);
+            session()->set('buy_now_item', $buyNow);
+
+            return redirect()->to('/pelanggan/checkout?mode=buy_now');
+        }
 
         $cart    = session()->get('mock_cart') ?? [];
         $newCart = [];
         foreach ($cart as $item) {
-            if ($item['menu_id'] === $menuId) {
-                $item['qty'] += $delta;
+            if ((int) ($item['menu_id'] ?? 0) === $menuId) {
+                if ($remove) {
+                    continue;
+                }
+                $item['qty'] = min(99, (int) ($item['qty'] ?? 1) + $delta);
             }
-            if ($item['qty'] > 0) {
+            if ((int) ($item['qty'] ?? 0) > 0) {
                 $newCart[] = $item;
             }
         }

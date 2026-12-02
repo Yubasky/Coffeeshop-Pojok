@@ -41,7 +41,9 @@ class PesananService
         int $pelangganId,
         string $namaPelanggan,
         array $cartItems,
-        ?string $catatanGlobal = null
+        ?string $catatanGlobal = null,
+        ?string $layanan = null,
+        ?string $metode = null
     ): array {
         return $this->createOrder(
             'MANDIRI',
@@ -50,8 +52,87 @@ class PesananService
             $cartItems,
             $catatanGlobal,
             bin2hex(random_bytes(16)),
-            'Pesanan mandiri dibuat oleh pelanggan'
+            $this->formatInitialNote('Pesanan mandiri dibuat oleh pelanggan', $layanan, $metode)
         );
+    }
+
+    /**
+     * Membatalkan pesanan BELUM_DIBAYAR milik pelanggan sendiri secara atomik.
+     */
+    public function batalkanPesananPelanggan(
+        int $pesananId,
+        int $pelangganId,
+        string $alasan = 'Dibatalkan sendiri oleh pelanggan'
+    ): array {
+        $alasan = trim($alasan);
+        if ($alasan === '') {
+            $alasan = 'Dibatalkan sendiri oleh pelanggan';
+        }
+        $alasanShort = mb_substr($alasan, 0, 255);
+
+        $db  = Database::connect();
+        $now = date('Y-m-d H:i:sP');
+
+        $db->transBegin();
+        try {
+            $pesanan = $db->query(
+                'SELECT pesanan_id, nomor_pesanan, dibuat_oleh_id, status_pembayaran, status_pesanan FROM pesanan WHERE pesanan_id = ? FOR UPDATE',
+                [$pesananId]
+            )->getRowArray();
+
+            if (! $pesanan) {
+                throw new RuntimeException('Pesanan tidak ditemukan.');
+            }
+
+            if ((int) ($pesanan['dibuat_oleh_id'] ?? 0) !== $pelangganId) {
+                throw new RuntimeException('Anda tidak memiliki izin untuk membatalkan pesanan ini.');
+            }
+
+            if ($pesanan['status_pembayaran'] !== 'BELUM_DIBAYAR') {
+                throw new RuntimeException('Pesanan yang sudah dibayar hanya dapat dibatalkan melalui petugas kasir.');
+            }
+
+            if ($pesanan['status_pesanan'] !== 'MENUNGGU') {
+                throw new RuntimeException('Pesanan ini sudah tidak dapat dibatalkan.');
+            }
+
+            $db->table('pesanan')
+                ->where('pesanan_id', $pesananId)
+                ->update([
+                    'status_pesanan'     => 'DIBATALKAN',
+                    'dibatalkan_oleh_id' => $pelangganId,
+                    'waktu_batal'        => $now,
+                    'alasan_pembatalan'  => $alasanShort,
+                    'waktu_diperbarui'   => $now,
+                ]);
+
+            (new RiwayatPesananModel($db))->insert([
+                'pesanan_id'     => $pesananId,
+                'status_lama'    => 'MENUNGGU',
+                'status_baru'    => 'DIBATALKAN',
+                'diubah_oleh_id' => $pelangganId,
+                'catatan'        => $alasanShort,
+                'waktu_dibuat'   => $now,
+            ]);
+
+            (new LogAktivitasModel($db))->catat(
+                $pelangganId,
+                'PEMBATALAN_PESANAN_PELANGGAN',
+                'pesanan',
+                $pesananId,
+                ['nomor_pesanan' => $pesanan['nomor_pesanan'], 'alasan' => $alasanShort],
+                'Pelanggan membatalkan sendiri pesanan ' . $pesanan['nomor_pesanan']
+            );
+
+            $db->transCommit();
+
+            return [
+                'nomor_pesanan' => (string) $pesanan['nomor_pesanan'],
+            ];
+        } catch (Throwable $e) {
+            $db->transRollback();
+            throw $e;
+        }
     }
 
     /**
@@ -61,7 +142,9 @@ class PesananService
         int $kasirId,
         string $namaPelanggan,
         array $items,
-        ?string $catatanGlobal = null
+        ?string $catatanGlobal = null,
+        ?string $layanan = null,
+        ?string $metode = null
     ): array {
         $nama = trim($namaPelanggan) !== '' ? trim($namaPelanggan) : 'Pelanggan langsung';
 
@@ -72,7 +155,7 @@ class PesananService
             $items,
             $catatanGlobal,
             null,
-            'Pesanan langsung dibuat oleh kasir'
+            $this->formatInitialNote('Pesanan langsung dibuat oleh kasir', $layanan, $metode)
         );
     }
 
@@ -417,11 +500,25 @@ class PesananService
             $payByOrder[(int) $p['pesanan_id']] = $p;
         }
 
+        $initRows = $db->table('riwayat_pesanan')
+            ->select('pesanan_id, catatan')
+            ->whereIn('pesanan_id', $pesananIds)
+            ->where('status_lama IS NULL', null, false)
+            ->where('status_baru', 'MENUNGGU')
+            ->get()
+            ->getResultArray();
+
+        $prefByOrder = [];
+        foreach ($initRows as $ir) {
+            $prefByOrder[(int) $ir['pesanan_id']] = $this->parseInitialNote($ir['catatan'] ?? null);
+        }
+
         $result = [];
         foreach ($pesananRows as $row) {
             $pid   = (int) $row['pesanan_id'];
             $items = $itemsByOrder[$pid] ?? [];
             $pay   = $payByOrder[$pid] ?? null;
+            $pref  = $prefByOrder[$pid] ?? ['layanan' => null, 'metode' => null];
 
             $total = 0;
             $notes = [];
@@ -464,10 +561,10 @@ class PesananService
                 'pelanggan'         => (string) ($row['nama_pelanggan'] ?: 'Pelanggan'),
                 'kanal'             => $row['dipesan_oleh'] === 'MANDIRI' ? 'Online' : 'Offline',
                 'dipesan_oleh'      => (string) $row['dipesan_oleh'],
-                'layanan'           => $row['dipesan_oleh'] === 'MANDIRI' ? 'Mandiri (Online)' : 'Kasir (Langsung)',
+                'layanan'           => $pref['layanan'] ?? ($row['dipesan_oleh'] === 'MANDIRI' ? 'Mandiri (Online)' : 'Kasir (Langsung)'),
                 'status_bayar'      => $statusBayar,
                 'status_pembayaran' => (string) $row['status_pembayaran'],
-                'metode'            => $pay ? ($pay['metode'] === 'TUNAI' ? 'Tunai' : 'QRIS') : 'QRIS',
+                'metode'            => $pay ? ($pay['metode'] === 'TUNAI' ? 'Tunai' : 'QRIS') : ($pref['metode'] ?? 'QRIS'),
                 'status_bar'        => $statusBar,
                 'status_pesanan'    => (string) $row['status_pesanan'],
                 'dikirim_barista'   => $row['status_pembayaran'] === 'LUNAS' && $row['status_pesanan'] !== 'DIBATALKAN',
@@ -512,7 +609,8 @@ class PesananService
             if ($menuId <= 0 || $qty < 1 || $qty > 99) {
                 throw new RuntimeException('Jumlah tiap item pesanan harus antara 1 sampai 99.');
             }
-            $note = trim((string) ($item['catatan'] ?? $catatanGlobal ?? ''));
+            $itemNote = trim((string) ($item['catatan'] ?? ''));
+            $note     = $itemNote !== '' ? $itemNote : trim((string) ($catatanGlobal ?? ''));
             $normalizedItems[] = [
                 'menu_id' => $menuId,
                 'qty'     => $qty,
@@ -589,5 +687,61 @@ class PesananService
             $db->transRollback();
             throw $e;
         }
+    }
+
+    private function formatInitialNote(string $baseNote, ?string $layanan, ?string $metode): string
+    {
+        $layananClean = null;
+        $layananTrim  = trim((string) $layanan);
+        if (strcasecmp($layananTrim, 'Take Away') === 0) {
+            $layananClean = 'Take Away';
+        } elseif (strcasecmp($layananTrim, 'Minum di Tempat') === 0) {
+            $layananClean = 'Minum di Tempat';
+        }
+
+        $metodeClean = null;
+        $metodeTrim  = trim((string) $metode);
+        if (strcasecmp($metodeTrim, 'Tunai') === 0) {
+            $metodeClean = 'Tunai';
+        } elseif (strcasecmp($metodeTrim, 'QRIS') === 0) {
+            $metodeClean = 'QRIS';
+        }
+
+        $meta = [];
+        if ($layananClean !== null) {
+            $meta[] = 'Layanan: ' . $layananClean;
+        }
+        if ($metodeClean !== null) {
+            $meta[] = 'Metode: ' . $metodeClean;
+        }
+
+        if (empty($meta)) {
+            return mb_substr($baseNote, 0, 255);
+        }
+
+        return mb_substr($baseNote . ' [' . implode(' | ', $meta) . ']', 0, 255);
+    }
+
+    /**
+     * @return array{layanan: ?string, metode: ?string}
+     */
+    private function parseInitialNote(?string $catatan): array
+    {
+        $text    = (string) $catatan;
+        $layanan = null;
+        $metode  = null;
+
+        if (preg_match('/Layanan:\s*(Minum di Tempat|Take Away)/i', $text, $m)) {
+            $layanan = strcasecmp($m[1], 'Take Away') === 0 ? 'Take Away' : 'Minum di Tempat';
+        }
+
+        if (preg_match('/Metode:\s*(QRIS|Tunai)/i', $text, $m)) {
+            $metode = strcasecmp($m[1], 'Tunai') === 0 ? 'Tunai' : 'QRIS';
+        }
+
+        return [
+            'layanan' => $layanan,
+            'metode'  => $metode,
+        ];
     }
 }

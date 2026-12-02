@@ -1,7 +1,19 @@
 <?= $this->extend('layouts/mobile') ?>
 
 <?= $this->section('content') ?>
-<h1 style="font-size:24px; font-weight:800; margin:0 0 14px;">Pesan &amp; bayar</h1>
+<?php $isBuyNow = ($checkoutMode ?? 'cart') === 'buy_now'; ?>
+<?php if ($isBuyNow): ?>
+    <a href="<?= site_url('pelanggan/katalog') ?>" class="back-link">
+        <?= \App\Services\UiHelper::iconSvg('back') ?>
+        <span>Kembali ke Katalog</span>
+    </a>
+    <h1 style="font-size:24px; font-weight:800; margin:0 0 4px;">Beli Sekarang</h1>
+    <div style="font-size:12.5px; color:var(--text-muted); margin-bottom:14px;">
+        Checkout langsung untuk menu ini · Isi keranjang Anda tetap tersimpan.
+    </div>
+<?php else: ?>
+    <h1 style="font-size:24px; font-weight:800; margin:0 0 14px;">Keranjang &amp; Checkout</h1>
+<?php endif; ?>
 
 <?php if (empty($cart)): ?>
     <div class="card" style="text-align:center; padding:28px;">
@@ -11,6 +23,7 @@
 <?php else: ?>
     <form action="<?= site_url('pelanggan/checkout') ?>" method="post">
         <?= csrf_field() ?>
+        <input type="hidden" name="mode" value="<?= esc($checkoutMode ?? 'cart') ?>">
 
         <!-- Cara menikmati: Hanya Minum di Tempat & Take Away (Tanpa Antar Driver/Ongkir/Alamat) -->
         <div style="font-weight:700; font-size:14px; margin-bottom:8px;">Cara menikmati</div>
@@ -31,14 +44,21 @@
                             Jumlah <?= esc($item['qty']) ?> · Subtotal Rp <?= number_format($item['qty'] * $item['harga'], 0, ',', '.') ?>
                         </div>
                     </div>
-                    <div style="display:flex; align-items:center; gap:8px; background:var(--surface-muted); padding:4px 8px; border-radius:var(--radius-md);">
-                        <button type="submit" formaction="<?= site_url('pelanggan/keranjang/update') ?>" name="delta" value="-1"
+                    <div style="display:flex; align-items:center; gap:6px;">
+                        <div style="display:flex; align-items:center; gap:8px; background:var(--surface-muted); padding:4px 8px; border-radius:var(--radius-md);">
+                            <button type="submit" formaction="<?= site_url('pelanggan/keranjang/update') ?>" name="delta" value="-1"
+                                    onclick="document.getElementById('upd-menu-id').value='<?= esc($item['menu_id']) ?>'"
+                                    style="border:none; background:none; font-weight:700; cursor:pointer; padding:4px 6px;">−</button>
+                            <span style="font-weight:700; min-width:16px; text-align:center;"><?= esc($item['qty']) ?></span>
+                            <button type="submit" formaction="<?= site_url('pelanggan/keranjang/update') ?>" name="delta" value="1"
+                                    onclick="document.getElementById('upd-menu-id').value='<?= esc($item['menu_id']) ?>'"
+                                    style="border:none; background:none; font-weight:700; cursor:pointer; padding:4px 6px;">+</button>
+                        </div>
+                        <button type="submit" formaction="<?= site_url('pelanggan/keranjang/update') ?>" name="remove" value="1"
                                 onclick="document.getElementById('upd-menu-id').value='<?= esc($item['menu_id']) ?>'"
-                                style="border:none; background:none; font-weight:700; cursor:pointer; padding:4px 6px;">−</button>
-                        <span style="font-weight:700; min-width:16px; text-align:center;"><?= esc($item['qty']) ?></span>
-                        <button type="submit" formaction="<?= site_url('pelanggan/keranjang/update') ?>" name="delta" value="1"
-                                onclick="document.getElementById('upd-menu-id').value='<?= esc($item['menu_id']) ?>'"
-                                style="border:none; background:none; font-weight:700; cursor:pointer; padding:4px 6px;">+</button>
+                                class="btn-icon-danger" title="Hapus item" aria-label="Hapus <?= esc($item['nama']) ?>">
+                            <?= \App\Services\UiHelper::iconSvg('trash') ?>
+                        </button>
                     </div>
                 </div>
             </div>

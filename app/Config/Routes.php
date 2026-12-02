@@ -25,6 +25,7 @@ $routes->group('pelanggan', ['filter' => ['auth', 'role:PELANGGAN']], static fun
     $routes->post('checkout', 'Pelanggan\PesananController::store');
     $routes->get('status', 'Pelanggan\PesananController::status');
     $routes->get('status/(:segment)', 'Pelanggan\PesananController::status/$1');
+    $routes->post('status/(:segment)/batal', 'Pelanggan\PesananController::batal/$1');
     $routes->get('akun', 'Pelanggan\PesananController::akun');
 });
 

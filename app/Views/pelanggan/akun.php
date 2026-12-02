@@ -20,21 +20,26 @@ $initials = strtoupper(substr($parts[0] ?? 'P', 0, 1) . substr($parts[1] ?? '', 
 </div>
 
 <div class="card" style="margin-bottom:14px;">
-    <div style="font-weight:800; font-size:15px; margin-bottom:10px;">Riwayat pesanan Anda</div>
+    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
+        <span style="font-weight:800; font-size:15px;">Pesanan terbaru</span>
+        <a href="<?= site_url('pelanggan/status') ?>" style="font-size:13px; font-weight:700; color:var(--accent);">Lihat semua →</a>
+    </div>
     <?php if (empty($orders)): ?>
         <div style="font-size:13px; color:var(--text-muted);">Belum ada riwayat pesanan.</div>
     <?php else: ?>
         <?php foreach ($orders as $o): ?>
-            <a href="<?= site_url('pelanggan/status/' . $o['kode']) ?>" style="display:flex; justify-content:space-between; align-items:center; padding:8px 0; border-bottom:1px solid var(--border);">
-                <div>
+            <?php $meta = \App\Services\UiHelper::orderStatusMeta($o); ?>
+            <a href="<?= site_url('pelanggan/status/' . $o['kode']) ?>" style="display:flex; justify-content:space-between; align-items:center; gap:10px; padding:10px 0; border-bottom:1px solid var(--border);">
+                <div style="min-width:0;">
                     <div style="font-weight:700; font-size:13.5px;"><?= esc($o['kode']) ?></div>
+                    <div style="font-size:12px; color:var(--text-muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">
+                        <?= esc(\App\Services\UiHelper::orderItemsSummary($o['items'] ?? [], 2)) ?>
+                    </div>
                     <div style="font-size:12px; color:var(--text-muted);">
-                        <?= esc($o['layanan']) ?> · Rp <?= number_format($o['total'], 0, ',', '.') ?>
+                        <?= esc($o['waktu']) ?> · Rp <?= number_format($o['total'], 0, ',', '.') ?>
                     </div>
                 </div>
-                <span class="badge <?= $o['status_bar'] === 'Dibatalkan' ? 'badge-red' : ($o['status_bar'] === 'Selesai' ? 'badge-green' : ($o['status_bayar'] === 'Lunas' ? 'badge-orange' : 'badge-amber')) ?>">
-                    <?= esc($o['status_bar'] === 'Dibatalkan' ? 'Dibatalkan' : ($o['status_bar'] === 'Selesai' ? 'Selesai' : $o['status_bayar'])) ?>
-                </span>
+                <span class="badge <?= esc($meta['badgeClass']) ?>"><?= esc($meta['label']) ?></span>
             </a>
         <?php endforeach; ?>
     <?php endif; ?>

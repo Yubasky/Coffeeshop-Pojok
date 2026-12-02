@@ -430,6 +430,49 @@ button, input, select, textarea {
   padding: 11px 10px;
   font-size: 13.5px;
 }
+.pill-scroll {
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  padding-bottom: 4px;
+  scrollbar-width: none;
+}
+.pill-scroll::-webkit-scrollbar { display: none; }
+.order-list-card {
+  display: block;
+  transition: border-color .15s, transform .1s;
+}
+.order-list-card:hover { border-color: #c8c3b6; }
+.order-list-card:active { transform: scale(0.99); }
+.btn-icon-danger {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  border-radius: var(--radius-md);
+  border: 1px solid #fecaca;
+  background: var(--red-bg);
+  color: var(--red-text);
+  cursor: pointer;
+  flex-shrink: 0;
+}
+.btn-icon-danger:hover { background: #fecaca; }
+.tracker-grid-4 {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 6px;
+}
+.tracker-step {
+  padding: 9px 4px;
+  border-radius: 8px;
+  text-align: center;
+  font-size: 11.5px;
+  font-weight: 700;
+}
+.cancel-confirm-box {
+  border-color: #fecaca;
+  background: #fffafa;
+}
 .menu-thumb {
   height: 88px;
   border-radius: var(--radius-md);

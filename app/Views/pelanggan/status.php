@@ -1,6 +1,11 @@
 <?= $this->extend('layouts/mobile') ?>
 
 <?= $this->section('content') ?>
+<a href="<?= site_url('pelanggan/status') ?>" class="back-link">
+    <?= \App\Services\UiHelper::iconSvg('back') ?>
+    <span>Semua Pesanan</span>
+</a>
+
 <h1 style="font-size:24px; font-weight:800; margin:0 0 6px;">Status pesanan</h1>
 
 <?php if (! $order): ?>
@@ -9,16 +14,21 @@
         <a href="<?= site_url('pelanggan/katalog') ?>" class="btn btn-primary">Pesan Sekarang</a>
     </div>
 <?php else: ?>
+    <?php
+    $meta       = \App\Services\UiHelper::orderStatusMeta($order);
+    $isBatal    = ($order['status_bar'] ?? '') === 'Dibatalkan';
+    $isLunas    = ($order['status_bayar'] ?? '') === 'Lunas';
+    $step       = $order['status_bar'] ?? 'Menunggu';
+    $isSelesai  = $step === 'Selesai';
+    $isDiproses = $step === 'Diproses';
+    ?>
     <div style="font-size:18px; font-weight:800; margin-bottom:8px;"><?= esc($order['kode']) ?></div>
-    <div style="display:flex; align-items:center; gap:10px; margin-bottom:16px;">
-        <?php $isBatal = ($order['status_bar'] ?? '') === 'Dibatalkan'; ?>
-        <span class="badge <?= $isBatal ? 'badge-red' : ($order['status_bayar'] === 'Lunas' ? 'badge-green' : 'badge-amber') ?>">
-            <?= esc($isBatal ? 'Dibatalkan' : $order['status_bayar']) ?>
-        </span>
-        <span style="font-size:12.5px; color:var(--text-muted);"><?= esc($order['metode']) ?> · <?= esc($order['waktu']) ?></span>
+    <div style="display:flex; flex-wrap:wrap; align-items:center; gap:8px 10px; margin-bottom:16px;">
+        <span class="badge <?= esc($meta['badgeClass']) ?>"><?= esc($meta['label']) ?></span>
+        <span style="font-size:12.5px; color:var(--text-muted);"><?= esc($order['layanan']) ?> · <?= esc($order['metode']) ?> · <?= esc($order['waktu']) ?></span>
     </div>
 
-    <!-- Tracking Pesanan -->
+    <!-- Tracking Pesanan 4 Tahap -->
     <div class="card" style="margin-bottom:14px;">
         <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
             <span style="font-weight:700;">Tracking pesanan</span>
@@ -28,39 +38,39 @@
         <?php if ($isBatal): ?>
             <div class="alert alert-error" style="margin-bottom:0;">
                 <strong>Pesanan dibatalkan.</strong><br>
-                <?= esc($order['alasan_pembatalan'] ?? 'Dibatalkan oleh petugas kasir.') ?>
+                <?= esc($order['alasan_pembatalan'] ?? 'Pesanan dibatalkan.') ?>
             </div>
         <?php else: ?>
-            <div style="display:grid; grid-template-columns:repeat(3, 1fr); gap:8px; margin-bottom:10px;">
-                <?php
-                $step    = $order['status_bar'];
-                $isStep1 = $step === 'Menunggu';
-                $isStep2 = $step === 'Diproses';
-                $isStep3 = $step === 'Selesai';
-                ?>
-                <div style="padding:9px 6px; border-radius:8px; text-align:center; font-size:12px; font-weight:700;
-                            background:<?= $isStep3 ? 'var(--green-bg)' : ($isStep1 ? 'var(--amber-bg)' : 'var(--surface-muted)') ?>;
-                            color:<?= $isStep3 ? 'var(--green-text)' : ($isStep1 ? 'var(--amber-text)' : 'var(--text-muted)') ?>;">
-                    1 Menunggu
-                </div>
-                <div style="padding:9px 6px; border-radius:8px; text-align:center; font-size:12px; font-weight:700;
-                            background:<?= $isStep3 ? 'var(--green-bg)' : ($isStep2 ? 'var(--amber-bg)' : 'var(--surface-muted)') ?>;
-                            color:<?= $isStep3 ? 'var(--green-text)' : ($isStep2 ? 'var(--amber-text)' : 'var(--text-muted)') ?>;">
-                    2 Diproses
-                </div>
-                <div style="padding:9px 6px; border-radius:8px; text-align:center; font-size:12px; font-weight:700;
-                            background:<?= $isStep3 ? 'var(--green-bg)' : 'var(--surface-muted)' ?>;
-                            color:<?= $isStep3 ? 'var(--green-text)' : 'var(--text-muted)' ?>;">
-                    3 Selesai
-                </div>
+            <?php
+            $s1Bg = $isLunas ? 'var(--green-bg)' : 'var(--amber-bg)';
+            $s1Fg = $isLunas ? 'var(--green-text)' : 'var(--amber-text)';
+
+            $s2Bg = ($isDiproses || $isSelesai) ? 'var(--green-bg)' : ($isLunas && $step === 'Menunggu' ? 'var(--amber-bg)' : 'var(--surface-muted)');
+            $s2Fg = ($isDiproses || $isSelesai) ? 'var(--green-text)' : ($isLunas && $step === 'Menunggu' ? 'var(--amber-text)' : 'var(--text-muted)');
+
+            $s3Bg = $isSelesai ? 'var(--green-bg)' : ($isLunas && $isDiproses ? 'var(--amber-bg)' : 'var(--surface-muted)');
+            $s3Fg = $isSelesai ? 'var(--green-text)' : ($isLunas && $isDiproses ? 'var(--amber-text)' : 'var(--text-muted)');
+
+            $s4Bg = $isSelesai ? 'var(--green-bg)' : 'var(--surface-muted)';
+            $s4Fg = $isSelesai ? 'var(--green-text)' : 'var(--text-muted)';
+            ?>
+            <div class="tracker-grid-4" style="margin-bottom:10px;">
+                <div class="tracker-step" style="background:<?= $s1Bg ?>; color:<?= $s1Fg ?>;">1 Bayar</div>
+                <div class="tracker-step" style="background:<?= $s2Bg ?>; color:<?= $s2Fg ?>;">2 Antre</div>
+                <div class="tracker-step" style="background:<?= $s3Bg ?>; color:<?= $s3Fg ?>;">3 Diracik</div>
+                <div class="tracker-step" style="background:<?= $s4Bg ?>; color:<?= $s4Fg ?>;">4 Selesai</div>
             </div>
 
-            <div style="font-size:12.5px; color:<?= $isStep3 ? 'var(--green-text)' : 'var(--text-muted)' ?>; font-weight:<?= $isStep3 ? '600' : '400' ?>;">
-                <?php if ($order['status_bayar'] !== 'Lunas'): ?>
-                    Menunggu verifikasi pembayaran oleh petugas kasir.
+            <div style="font-size:12.5px; color:<?= $isSelesai ? 'var(--green-text)' : 'var(--text-muted)' ?>; font-weight:<?= $isSelesai ? '600' : '400' ?>;">
+                <?php if (! $isLunas): ?>
+                    <?php if (strcasecmp((string) ($order['metode'] ?? ''), 'Tunai') === 0): ?>
+                        Tunjukkan kode <strong><?= esc($order['kode']) ?></strong> dan selesaikan pembayaran <strong>Tunai</strong> di meja kasir.
+                    <?php else: ?>
+                        Tunjukkan kode <strong><?= esc($order['kode']) ?></strong> dan selesaikan pembayaran <strong>QRIS</strong> di kasir.
+                    <?php endif; ?>
                 <?php elseif ($step === 'Menunggu'): ?>
                     Pembayaran lunas. Pesanan otomatis masuk ke antrean seduh petugas.
-                <?php elseif ($step === 'Diproses'): ?>
+                <?php elseif ($isDiproses): ?>
                     Pesanan Anda sedang diracik oleh petugas kedai.
                 <?php else: ?>
                     Pesanan sudah selesai! Silakan ambil di meja pengambilan.
@@ -69,7 +79,7 @@
         <?php endif; ?>
     </div>
 
-    <!-- Ringkasan Pesanan (Tanpa Ongkir / Alamat / Tombol Ganti-Batalkan sesuai SRS Final) -->
+    <!-- Ringkasan Pesanan -->
     <div class="card" style="margin-bottom:14px;">
         <div style="font-weight:700; margin-bottom:10px;">Ringkasan · <?= esc($order['layanan']) ?></div>
         <?php foreach ($order['items'] as $item): ?>
@@ -90,27 +100,60 @@
         <?php endif; ?>
 
         <div style="font-size:12px; color:var(--text-muted); margin-top:8px;">
-            <?= $order['status_bayar'] === 'Lunas' ? 'Pembayaran lunas · Struk tersedia di kasir.' : 'Struk tersedia setelah pembayaran lunas.' ?>
+            <?= $isLunas ? 'Pembayaran lunas · Struk tersedia di kasir.' : 'Pembayaran diverifikasi di kasir (QRIS / Tunai).' ?>
         </div>
     </div>
 
-    <?php $isStep3 = ($order['status_bar'] ?? '') === 'Selesai'; ?>
-    <div class="card" style="background:<?= $isStep3 ? 'var(--accent-soft)' : 'var(--surface-muted)' ?>; box-shadow:none; padding:12px 14px; margin-bottom:14px;">
-        <div style="font-weight:700; font-size:12.5px; color:<?= $isStep3 ? 'var(--accent-text)' : 'var(--text)' ?>; margin-bottom:2px;">
-            <?= $isStep3 ? 'Terima kasih sudah memesan!' : 'Perlu ubah atau batalkan pesanan?' ?>
-        </div>
-        <div style="font-size:12.5px; color:var(--text-muted);">
-            <?= $isStep3 ? 'Nikmati seduhan segar Pojok UKM Tanjung Gading. Pesan lagi kapan saja.' : 'Perubahan item atau pembatalan sebelum diproses dilakukan melalui petugas Kasir.' ?>
-        </div>
-    </div>
+    <?php if (! $isLunas && ! $isBatal): ?>
+        <div id="cancel-section" style="margin-bottom:14px;">
+            <button type="button" id="btn-show-cancel" class="btn btn-danger-soft btn-block" onclick="bukaKonfirmasiBatal()">
+                Batalkan Pesanan
+            </button>
 
-    <a href="<?= site_url('pelanggan/katalog') ?>" class="btn <?= $isStep3 ? 'btn-primary' : '' ?> btn-block">
-        <?= $isStep3 ? 'Pesan Menu Lagi' : '← Kembali ke Katalog' ?>
+            <form id="cancel-confirm-box" action="<?= site_url('pelanggan/status/' . $order['kode'] . '/batal') ?>" method="post" class="card cancel-confirm-box" style="display:none; margin-top:10px;">
+                <?= csrf_field() ?>
+                <div style="font-weight:700; font-size:13.5px; margin-bottom:6px;">Batalkan pesanan <?= esc($order['kode']) ?>?</div>
+                <div style="font-size:12px; color:var(--text-muted); margin-bottom:10px;">
+                    Pesanan yang belum dibayar dapat dibatalkan langsung. Aksi ini tidak bisa diurungkan.
+                </div>
+                <input type="text" name="alasan" maxlength="200" class="input" placeholder="Alasan pembatalan (opsional)" style="margin-bottom:10px;">
+                <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
+                    <button type="button" class="btn btn-sm" onclick="tutupKonfirmasiBatal()">Tidak</button>
+                    <button type="submit" class="btn btn-sm btn-danger-soft">Ya, Batalkan</button>
+                </div>
+            </form>
+        </div>
+    <?php elseif (! $isBatal): ?>
+        <div class="card" style="background:<?= $isSelesai ? 'var(--accent-soft)' : 'var(--surface-muted)' ?>; box-shadow:none; padding:12px 14px; margin-bottom:14px;">
+            <div style="font-weight:700; font-size:12.5px; color:<?= $isSelesai ? 'var(--accent-text)' : 'var(--text)' ?>; margin-bottom:2px;">
+                <?= $isSelesai ? 'Terima kasih sudah memesan!' : 'Perlu ubah atau batalkan pesanan?' ?>
+            </div>
+            <div style="font-size:12.5px; color:var(--text-muted);">
+                <?= $isSelesai ? 'Nikmati seduhan segar Pojok UKM Tanjung Gading. Pesan lagi kapan saja.' : 'Pesanan yang sudah dibayar hanya dapat dibatalkan melalui petugas Kasir sebelum diracik.' ?>
+            </div>
+        </div>
+    <?php endif; ?>
+
+    <a href="<?= site_url('pelanggan/katalog') ?>" class="btn <?= ($isSelesai || $isBatal) ? 'btn-primary' : '' ?> btn-block">
+        <?= ($isSelesai || $isBatal) ? 'Pesan Menu Lagi' : '← Kembali ke Katalog' ?>
     </a>
 
-    <?php if (! in_array($order['status_bar'] ?? '', ['Selesai', 'Dibatalkan'], true)): ?>
+    <?php if (! in_array($step, ['Selesai', 'Dibatalkan'], true)): ?>
         <script>
-        setTimeout(() => window.location.reload(), 5000);
+        let reloadTimer = setTimeout(() => window.location.reload(), 5000);
+        function bukaKonfirmasiBatal() {
+            if (reloadTimer) {
+                clearTimeout(reloadTimer);
+                reloadTimer = null;
+            }
+            document.getElementById('btn-show-cancel').style.display = 'none';
+            document.getElementById('cancel-confirm-box').style.display = 'block';
+        }
+        function tutupKonfirmasiBatal() {
+            document.getElementById('cancel-confirm-box').style.display = 'none';
+            document.getElementById('btn-show-cancel').style.display = 'flex';
+            reloadTimer = setTimeout(() => window.location.reload(), 5000);
+        }
         </script>
     <?php endif; ?>
 <?php endif; ?>
