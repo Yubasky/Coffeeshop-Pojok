@@ -42,7 +42,7 @@
             ?>
             <div class="menu-card">
                 <div class="menu-thumb">
-                    <?= \App\Services\UiHelper::drinkSvg($menu['nama'], $menu['kategori']) ?>
+                    <?= \App\Services\UiHelper::menuThumbHtml($menu) ?>
                 </div>
                 <div style="font-weight:700; font-size:14px; line-height:1.3;"><?= esc($menu['nama']) ?></div>
                 <div style="display:flex; justify-content:space-between; align-items:center; gap:6px; font-size:12.5px;">

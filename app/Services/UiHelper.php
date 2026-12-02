@@ -127,5 +127,50 @@ class UiHelper
             ? 'House Blend Pojok, Susu UHT, Cup 16oz'
             : 'Susu UHT Full Cream, Cup 16oz';
     }
+
+    /**
+     * Mengembalikan URL gambar menu yang valid apabila file fisik tersedia di Gambar_Menu/ atau public/.
+     */
+    public static function menuImageUrl(?string $fotoUrl): ?string
+    {
+        $raw = trim((string) $fotoUrl);
+        if ($raw === '') {
+            return null;
+        }
+
+        if (str_starts_with($raw, 'http://') || str_starts_with($raw, 'https://')) {
+            return $raw;
+        }
+
+        $rel = ltrim(str_replace('\\', '/', $raw), '/');
+        if (str_starts_with($rel, 'Gambar_Menu/')) {
+            $file = basename($rel);
+            $disk = rtrim(ROOTPATH, DIRECTORY_SEPARATOR) . DIRECTORY_SEPARATOR . 'Gambar_Menu' . DIRECTORY_SEPARATOR . $file;
+            if ($file !== '' && is_file($disk)) {
+                return site_url('Gambar_Menu/' . rawurlencode($file));
+            }
+            return null;
+        }
+
+        $publicDisk = rtrim(FCPATH, DIRECTORY_SEPARATOR) . DIRECTORY_SEPARATOR . str_replace('/', DIRECTORY_SEPARATOR, $rel);
+        if (is_file($publicDisk)) {
+            return base_url($rel);
+        }
+
+        return null;
+    }
+
+    /**
+     * Render thumbnail gambar menu (foto asli di Gambar_Menu atau fallback ilustrasi SVG).
+     */
+    public static function menuThumbHtml(array $menu): string
+    {
+        $imgUrl = self::menuImageUrl($menu['foto_url'] ?? null);
+        if ($imgUrl !== null) {
+            return '<img src="' . esc($imgUrl, 'attr') . '" alt="' . esc((string) ($menu['nama'] ?? 'Menu'), 'attr') . '" style="width:100%; height:100%; object-fit:cover; display:block;">';
+        }
+
+        return self::drinkSvg((string) ($menu['nama'] ?? ''), (string) ($menu['kategori'] ?? 'KOPI'));
+    }
 }
 

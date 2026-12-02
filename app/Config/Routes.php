@@ -12,6 +12,9 @@ $routes->get('register', 'AuthController::register');
 $routes->post('register', 'AuthController::attemptRegister');
 $routes->get('logout', 'AuthController::logout');
 
+// Media gambar menu (disajikan dari folder Gambar_Menu di root proyek)
+$routes->get('Gambar_Menu/(:segment)', 'MediaController::gambarMenu/$1');
+
 // Pelanggan (FR-05 - FR-07)
 $routes->group('pelanggan', ['filter' => ['auth', 'role:PELANGGAN']], static function ($routes) {
     $routes->get('katalog', 'Pelanggan\KatalogController::index');
@@ -62,6 +65,7 @@ $routes->group('owner', ['filter' => ['auth', 'role:OWNER']], static function ($
     $routes->get('menu', 'Owner\MenuController::index');
     $routes->post('menu/tambah', 'Owner\MenuController::store');
     $routes->post('menu/(:num)/update', 'Owner\MenuController::update/$1');
+    $routes->post('menu/(:num)/hapus', 'Owner\MenuController::delete/$1');
     $routes->post('menu/(:num)/toggle', 'Owner\MenuController::toggleStatus/$1');
     $routes->post('menu/(:num)/resep/tambah', 'Owner\MenuController::tambahResep/$1');
     $routes->post('menu/(:num)/resep/(:num)/update', 'Owner\MenuController::updateResep/$1/$2');
