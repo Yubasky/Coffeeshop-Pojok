@@ -78,6 +78,7 @@ class KatalogController extends BaseController
                     'kategori'  => $row['kategori'],
                     'harga'     => (int) $row['harga'],
                     'deskripsi' => (string) ($row['deskripsi'] ?? ''),
+                    'foto_url'  => $row['foto_url'] ?? null,
                     'aktif'     => true,
                 ];
             }
@@ -91,6 +92,7 @@ class KatalogController extends BaseController
                         'kategori'  => $m['kategori'],
                         'harga'     => (int) $m['harga'],
                         'deskripsi' => (string) ($m['deskripsi'] ?? ''),
+                        'foto_url'  => $m['foto_url'] ?? null,
                         'aktif'     => true,
                     ];
                     break;

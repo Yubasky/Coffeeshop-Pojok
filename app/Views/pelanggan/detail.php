@@ -13,7 +13,7 @@ $kategoriLabel = $menu['kategori'] === 'KOPI' ? 'Kopi' : 'Non-Kopi';
 
 <div class="card" style="padding:14px; margin-bottom:14px;">
     <div class="detail-thumb">
-        <?= \App\Services\UiHelper::drinkSvg($menu['nama'], $menu['kategori']) ?>
+        <?= \App\Services\UiHelper::menuThumbHtml($menu) ?>
     </div>
 
     <div style="display:flex; flex-wrap:wrap; align-items:center; gap:6px; margin-top:12px;">
