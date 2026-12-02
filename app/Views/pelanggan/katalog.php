@@ -1,14 +1,29 @@
 <?= $this->extend('layouts/mobile') ?>
 
 <?= $this->section('content') ?>
-<?php $maxCartQty = (int) ($maxCartQty ?? 3); ?>
+<?php
+$maxCartQty     = (int) ($maxCartQty ?? 3);
+$jamOperasional = $jamOperasional ?? \App\Services\JamOperasionalService::getStatus();
+$tokoBuka       = (bool) ($jamOperasional['buka'] ?? true);
+?>
 <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:10px;">
     <div>
         <h1 style="font-size:24px; font-weight:800; margin:0 0 2px;">Mau ngopi apa?</h1>
-        <div style="font-size:12.5px; color:var(--text-muted);"><?= date('d M Y') ?> · 08.00–22.00 WIB · Maks. <?= $maxCartQty ?> minuman/pesanan</div>
+        <div style="font-size:12.5px; color:var(--text-muted);"><?= date('d M Y') ?> · <?= esc($jamOperasional['label_jam']) ?> · Maks. <?= $maxCartQty ?> minuman/pesanan</div>
     </div>
-    <span class="badge badge-green">● Buka</span>
+    <?php if ($tokoBuka): ?>
+        <span class="badge badge-green">● Buka</span>
+    <?php else: ?>
+        <span class="badge badge-red">● Tutup</span>
+    <?php endif; ?>
 </div>
+
+<?php if (! $tokoBuka): ?>
+    <div class="alert alert-error" style="margin-top:12px; margin-bottom:4px;">
+        <strong>Toko Sedang Tutup</strong><br>
+        Jam operasional Pojok UKM Tanjung Gading pukul <strong><?= esc($jamOperasional['label_jam']) ?></strong> (sekarang <?= esc($jamOperasional['waktu_sekarang']) ?>). Anda tetap dapat melihat daftar menu, namun pemesanan hanya tersedia pada jam operasional.
+    </div>
+<?php endif; ?>
 
 <?php if (($totalQty ?? 0) > 0): ?>
     <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-top:10px; padding:8px 12px; border-radius:10px; background:var(--surface-muted); font-size:12.5px;">

@@ -2,9 +2,11 @@
 
 <?= $this->section('content') ?>
 <?php
-$isBuyNow   = ($checkoutMode ?? 'cart') === 'buy_now';
-$maxCartQty = (int) ($maxCartQty ?? 3);
-$isAtMax    = ((int) ($totalQty ?? 0)) >= $maxCartQty;
+$isBuyNow       = ($checkoutMode ?? 'cart') === 'buy_now';
+$maxCartQty     = (int) ($maxCartQty ?? 3);
+$isAtMax        = ((int) ($totalQty ?? 0)) >= $maxCartQty;
+$jamOperasional = $jamOperasional ?? \App\Services\JamOperasionalService::getStatus();
+$tokoBuka       = (bool) ($jamOperasional['buka'] ?? true);
 ?>
 <?php if ($isBuyNow): ?>
     <a href="<?= site_url('pelanggan/katalog') ?>" class="back-link">
@@ -127,7 +129,15 @@ $isAtMax    = ((int) ($totalQty ?? 0)) >= $maxCartQty;
             </div>
         </div>
 
-        <button type="submit" id="btn-submit-bayar" class="btn btn-primary btn-block">Bayar Rp <?= number_format($totalRp, 0, ',', '.') ?></button>
+        <?php if (! $tokoBuka): ?>
+            <div class="alert alert-error" style="margin-bottom:14px;">
+                <strong>Toko Sedang Tutup</strong> · Jam operasional <?= esc($jamOperasional['label_jam']) ?> (sekarang <?= esc($jamOperasional['waktu_sekarang']) ?>). Pesanan tidak dapat dikirim di luar jam operasional.
+            </div>
+        <?php endif; ?>
+
+        <button type="submit" id="btn-submit-bayar" class="btn btn-primary btn-block" <?= ! $tokoBuka ? 'disabled' : '' ?>>
+            <?= $tokoBuka ? 'Bayar Rp ' . number_format($totalRp, 0, ',', '.') : 'Toko Sedang Tutup · Buka ' . esc($jamOperasional['jam_buka_label']) ?>
+        </button>
     </form>
 
     <script>

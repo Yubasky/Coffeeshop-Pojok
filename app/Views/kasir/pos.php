@@ -1,7 +1,9 @@
 <?= $this->extend('layouts/staff') ?>
 
 <?php
-$userNama = session()->get('user')['nama'] ?? ($shift['kasir'] ?? 'Petugas');
+$userNama       = session()->get('user')['nama'] ?? ($shift['kasir'] ?? 'Petugas');
+$jamOperasional = \App\Services\JamOperasionalService::getStatus();
+$tokoBuka       = (bool) ($jamOperasional['buka'] ?? true);
 $this->setData([
     'staffTab'      => 'pos',
     'staffSubtitle' => 'Petugas Shift · ' . $userNama . ' (Kasir & Barista) · ' . date('d M Y · H.i') . ' WIB',
@@ -9,21 +11,29 @@ $this->setData([
 ?>
 
 <?= $this->section('topbarActions') ?>
-<form action="<?= site_url('kasir/shift/toggle') ?>" method="post" style="display:flex; align-items:center; gap:6px;">
+<form action="<?= site_url('kasir/shift/toggle') ?>" method="post" style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
     <?= csrf_field() ?>
+    <?php if (! $tokoBuka): ?>
+        <span class="badge badge-red">● Toko Tutup (<?= esc($jamOperasional['label_jam']) ?>)</span>
+    <?php endif; ?>
     <?php if (! empty($shift['aktif'])): ?>
         <span class="badge badge-green">● Shift <?= esc(ucfirst(strtolower($shift['jenis'] ?? 'Pagi'))) ?></span>
         <a href="<?= site_url('kasir/shift') ?>" class="btn btn-sm">Rekap Shift</a>
         <button type="submit" name="action" value="tutup" class="btn btn-sm">Tutup shift</button>
     <?php else: ?>
         <span class="badge badge-red">Shift tutup</span>
-        <button type="submit" name="jenis" value="PAGI" class="btn btn-sm btn-primary">Buka Pagi</button>
-        <button type="submit" name="jenis" value="SORE" class="btn btn-sm">Buka Sore</button>
+        <button type="submit" name="jenis" value="PAGI" class="btn btn-sm btn-primary" <?= ! $tokoBuka ? 'disabled title="Di luar jam operasional"' : '' ?>>Buka Pagi</button>
+        <button type="submit" name="jenis" value="SORE" class="btn btn-sm" <?= ! $tokoBuka ? 'disabled title="Di luar jam operasional"' : '' ?>>Buka Sore</button>
     <?php endif; ?>
 </form>
 <?= $this->endSection() ?>
 
 <?= $this->section('content') ?>
+<?php if (! $tokoBuka): ?>
+    <div class="alert alert-error" style="margin-bottom:14px;">
+        <strong>Toko Sedang Tutup (Di Luar Jam Operasional)</strong> — Jam operasional Pojok UKM Tanjung Gading pukul <strong><?= esc($jamOperasional['label_jam']) ?></strong> (sekarang <?= esc($jamOperasional['waktu_sekarang']) ?>). Pembuatan pesanan baru dan pembukaan shift baru dinonaktifkan hingga pukul <?= esc($jamOperasional['jam_buka_label']) ?>.
+    </div>
+<?php endif; ?>
 <div class="split-grid">
     <!-- Kolom Kiri: Antrean Masuk -->
     <div>
@@ -167,7 +177,9 @@ $this->setData([
                 <span style="font-size:18px; font-weight:800;" id="pos-total-rp">Rp 0</span>
             </div>
 
-            <button type="submit" class="btn btn-primary btn-block">Buat &amp; Bayar Pesanan</button>
+            <button type="submit" class="btn btn-primary btn-block" <?= ! $tokoBuka ? 'disabled' : '' ?>>
+                <?= $tokoBuka ? 'Buat &amp; Bayar Pesanan' : 'Toko Tutup · Buka ' . esc($jamOperasional['jam_buka_label']) ?>
+            </button>
             <div style="font-size:12px; color:var(--text-muted); margin-top:8px;">
                 Sekali bayar → stok resep dipotong atomik &amp; otomatis masuk Antrean Seduh.
             </div>

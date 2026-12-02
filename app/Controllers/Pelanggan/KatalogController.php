@@ -5,6 +5,7 @@ namespace App\Controllers\Pelanggan;
 use App\Controllers\BaseController;
 use App\Models\MenuModel;
 use App\Services\DbHelper;
+use App\Services\JamOperasionalService;
 use App\Services\MockDataService;
 use App\Services\PesananService;
 use App\Services\StokService;
@@ -80,16 +81,17 @@ class KatalogController extends BaseController
         }
 
         return view('pelanggan/katalog', [
-            'title'       => 'Katalog Menu — Pojok UKM Tanjung Gading',
-            'topbarRight' => 'Tanjung Gading',
-            'activeTab'   => 'beranda',
-            'menus'       => $menus,
-            'search'      => $search,
-            'kategori'    => $kategori,
-            'cart'        => $cart,
-            'totalQty'    => $totalQty,
-            'totalRp'     => $totalRp,
-            'maxCartQty'  => PesananService::MAX_TOTAL_CUPS_PER_ORDER,
+            'title'          => 'Katalog Menu — Pojok UKM Tanjung Gading',
+            'topbarRight'    => 'Tanjung Gading',
+            'activeTab'      => 'beranda',
+            'menus'          => $menus,
+            'search'         => $search,
+            'kategori'       => $kategori,
+            'cart'           => $cart,
+            'totalQty'       => $totalQty,
+            'totalRp'        => $totalRp,
+            'maxCartQty'     => PesananService::MAX_TOTAL_CUPS_PER_ORDER,
+            'jamOperasional' => JamOperasionalService::getStatus(),
         ]);
     }
 
@@ -155,19 +157,25 @@ class KatalogController extends BaseController
         }
 
         return view('pelanggan/detail', [
-            'title'         => $menu['nama'] . ' — Pojok UKM Tanjung Gading',
-            'activeTab'     => 'beranda',
-            'hideBottomNav' => true,
-            'menu'          => $menu,
-            'inCart'        => $inCart,
-            'cartTotalQty'  => $cartTotalQty,
-            'maxCartQty'    => PesananService::MAX_TOTAL_CUPS_PER_ORDER,
-            'bahanUtama'    => UiHelper::bahanUtamaForMenu($menu['nama'], $menu['kategori']),
+            'title'          => $menu['nama'] . ' — Pojok UKM Tanjung Gading',
+            'activeTab'      => 'beranda',
+            'hideBottomNav'  => true,
+            'menu'           => $menu,
+            'inCart'         => $inCart,
+            'cartTotalQty'   => $cartTotalQty,
+            'maxCartQty'     => PesananService::MAX_TOTAL_CUPS_PER_ORDER,
+            'jamOperasional' => JamOperasionalService::getStatus(),
+            'bahanUtama'     => UiHelper::bahanUtamaForMenu($menu['nama'], $menu['kategori']),
         ]);
     }
 
     public function addToCart()
     {
+        $jamOps = JamOperasionalService::getStatus();
+        if (! $jamOps['buka']) {
+            return redirect()->back()->with('error', $jamOps['pesan']);
+        }
+
         $maxQty    = PesananService::MAX_TOTAL_CUPS_PER_ORDER;
         $menuId    = (int) $this->request->getPost('menu_id');
         $qty       = max(1, (int) ($this->request->getPost('qty') ?? 1));

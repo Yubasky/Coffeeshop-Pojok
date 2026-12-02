@@ -49,6 +49,8 @@ class PesananService
         ?string $layanan = null,
         ?string $metode = null
     ): array {
+        JamOperasionalService::assertTokoBuka();
+
         $totalCup = 0;
         foreach ($cartItems as $item) {
             $totalCup += (int) ($item['qty'] ?? $item['jumlah'] ?? 0);
@@ -189,6 +191,8 @@ class PesananService
         ?string $layanan = null,
         ?string $metode = null
     ): array {
+        JamOperasionalService::assertTokoBuka();
+
         $nama = trim($namaPelanggan) !== '' ? trim($namaPelanggan) : 'Pelanggan langsung';
 
         return $this->createOrder(

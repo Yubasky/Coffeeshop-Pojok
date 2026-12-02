@@ -44,12 +44,19 @@ $kategoriLabel = $menu['kategori'] === 'KOPI' ? 'Kopi' : 'Non-Kopi';
 </div>
 
 <?php
-$maxCartQty    = (int) ($maxCartQty ?? 3);
-$cartTotalQty  = (int) ($cartTotalQty ?? 0);
-$sisaKeranjang = max(0, $maxCartQty - $cartTotalQty);
-$estimasiPorsi = $menu['estimasi_porsi'] ?? null;
-$maxSelectable = $estimasiPorsi !== null ? min($maxCartQty, max(1, (int) $estimasiPorsi)) : $maxCartQty;
+$maxCartQty     = (int) ($maxCartQty ?? 3);
+$cartTotalQty   = (int) ($cartTotalQty ?? 0);
+$sisaKeranjang  = max(0, $maxCartQty - $cartTotalQty);
+$estimasiPorsi  = $menu['estimasi_porsi'] ?? null;
+$maxSelectable  = $estimasiPorsi !== null ? min($maxCartQty, max(1, (int) $estimasiPorsi)) : $maxCartQty;
+$jamOperasional = $jamOperasional ?? \App\Services\JamOperasionalService::getStatus();
+$tokoBuka       = (bool) ($jamOperasional['buka'] ?? true);
 ?>
+<?php if (! $tokoBuka): ?>
+    <div class="alert alert-error" style="margin-bottom:14px;">
+        <strong>Toko Sedang Tutup</strong> · Jam operasional <?= esc($jamOperasional['label_jam']) ?> (sekarang <?= esc($jamOperasional['waktu_sekarang']) ?>). Pemesanan dibuka kembali pukul <?= esc($jamOperasional['jam_buka_label']) ?>.
+    </div>
+<?php endif; ?>
 <div class="card" style="display:flex; justify-content:space-between; align-items:center; gap:12px;">
     <div>
         <div style="font-weight:700; font-size:14px;">Jumlah <span style="font-weight:500; font-size:12px; color:var(--text-muted);">(Maks. <?= $maxCartQty ?>/pesanan)</span></div>
@@ -75,6 +82,7 @@ $maxSelectable = $estimasiPorsi !== null ? min($maxCartQty, max(1, (int) $estima
 const hargaSatuan = <?= (int) $menu['harga'] ?>;
 const maxSelectable = <?= (int) $maxSelectable ?>;
 const sisaKeranjang = <?= (int) $sisaKeranjang ?>;
+const tokoBuka = <?= $tokoBuka ? 'true' : 'false' ?>;
 function ubahQty(delta) {
     const input = document.getElementById('detail-qty-input');
     const display = document.getElementById('detail-qty-display');
@@ -87,11 +95,13 @@ function ubahQty(delta) {
     input.value = String(nextQty);
     display.textContent = String(nextQty);
     subtotal.textContent = 'Subtotal: Rp ' + (nextQty * hargaSatuan).toLocaleString('id-ID');
-    if (plusBtn) plusBtn.disabled = nextQty >= maxSelectable;
+    if (plusBtn) plusBtn.disabled = !tokoBuka || nextQty >= maxSelectable;
     if (cartBtn) {
-        const exceedCart = nextQty > sisaKeranjang;
+        const exceedCart = !tokoBuka || nextQty > sisaKeranjang;
         cartBtn.disabled = exceedCart;
-        cartBtn.title = exceedCart ? 'Melebihi sisa kuota keranjang (' + sisaKeranjang + ' cup)' : '';
+        cartBtn.title = !tokoBuka
+            ? 'Toko sedang tutup'
+            : (nextQty > sisaKeranjang ? 'Melebihi sisa kuota keranjang (' + sisaKeranjang + ' cup)' : '');
     }
 }
 document.addEventListener('DOMContentLoaded', () => ubahQty(0));
@@ -103,12 +113,12 @@ document.addEventListener('DOMContentLoaded', () => ubahQty(0));
     <?= csrf_field() ?>
     <input type="hidden" name="menu_id" value="<?= esc($menu['id']) ?>">
     <input type="hidden" name="qty" id="detail-qty-input" value="1">
-    <button type="submit" id="btn-add-cart" name="action" value="cart" class="btn detail-btn-cart" <?= $sisaKeranjang === 0 ? 'disabled' : '' ?>>
+    <button type="submit" id="btn-add-cart" name="action" value="cart" class="btn detail-btn-cart" <?= (! $tokoBuka || $sisaKeranjang === 0) ? 'disabled' : '' ?>>
         <?= \App\Services\UiHelper::iconSvg('cart') ?>
-        <span><?= $sisaKeranjang === 0 ? 'Keranjang Penuh (3/3)' : 'Masukkan Keranjang' ?></span>
+        <span><?= ! $tokoBuka ? 'Toko Tutup' : ($sisaKeranjang === 0 ? 'Keranjang Penuh (3/3)' : 'Masukkan Keranjang') ?></span>
     </button>
-    <button type="submit" name="action" value="buy_now" class="btn btn-accent detail-btn-buy">
-        Beli Sekarang
+    <button type="submit" name="action" value="buy_now" class="btn btn-accent detail-btn-buy" <?= ! $tokoBuka ? 'disabled' : '' ?>>
+        <?= ! $tokoBuka ? 'Buka ' . esc($jamOperasional['jam_buka_label']) : 'Beli Sekarang' ?>
     </button>
 </form>
 <?= $this->endSection() ?>

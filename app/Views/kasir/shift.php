@@ -7,19 +7,35 @@
 <?= $this->endSection() ?>
 
 <?= $this->section('content') ?>
-<div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px; margin-bottom:16px;">
-    <h1 style="font-size:24px; font-weight:800; margin:0;">Manajemen &amp; Rekap Shift</h1>
+<?php
+$jamOperasional = \App\Services\JamOperasionalService::getStatus();
+$tokoBuka       = (bool) ($jamOperasional['buka'] ?? true);
+?>
+<div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px; margin-bottom:14px;">
+    <div>
+        <h1 style="font-size:24px; font-weight:800; margin:0;">Manajemen &amp; Rekap Shift</h1>
+        <div style="font-size:12.5px; color:var(--text-muted); margin-top:2px;">
+            Jam operasional toko: <strong><?= esc($jamOperasional['label_jam']) ?></strong> · Status:
+            <span class="badge <?= $tokoBuka ? 'badge-green' : 'badge-red' ?>" style="font-size:11px; padding:1px 7px;">● <?= esc($jamOperasional['label_status']) ?></span>
+        </div>
+    </div>
     <form action="<?= site_url('kasir/shift/toggle') ?>" method="post" style="display:flex; gap:8px; align-items:center;">
         <?= csrf_field() ?>
         <?php if (! empty($shift['aktif'])): ?>
             <span class="badge badge-green">Shift <?= esc($shift['jenis']) ?> AKTIF</span>
             <button type="submit" name="action" value="tutup" class="btn btn-danger-soft btn-sm">Tutup Shift Aktif</button>
         <?php else: ?>
-            <button type="submit" name="jenis" value="PAGI" class="btn btn-primary btn-sm">Buka Shift PAGI</button>
-            <button type="submit" name="jenis" value="SORE" class="btn btn-sm">Buka Shift SORE</button>
+            <button type="submit" name="jenis" value="PAGI" class="btn btn-primary btn-sm" <?= ! $tokoBuka ? 'disabled title="Di luar jam operasional"' : '' ?>>Buka Shift PAGI</button>
+            <button type="submit" name="jenis" value="SORE" class="btn btn-sm" <?= ! $tokoBuka ? 'disabled title="Di luar jam operasional"' : '' ?>>Buka Shift SORE</button>
         <?php endif; ?>
     </form>
 </div>
+
+<?php if (! $tokoBuka): ?>
+    <div class="alert alert-error" style="margin-bottom:14px;">
+        <strong>Di Luar Jam Operasional</strong> — <?= esc($jamOperasional['pesan']) ?> Pembukaan shift baru hanya dapat dilakukan selama jam operasional.
+    </div>
+<?php endif; ?>
 
 <div class="table-wrap">
     <table>

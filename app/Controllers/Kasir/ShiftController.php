@@ -7,6 +7,7 @@ use App\Models\LogAktivitasModel;
 use App\Models\RingkasanShiftModel;
 use App\Models\ShiftModel;
 use App\Services\DbHelper;
+use App\Services\JamOperasionalService;
 use App\Services\MockDataService;
 use Throwable;
 
@@ -49,6 +50,16 @@ class ShiftController extends BaseController
         $action = (string) $this->request->getPost('action');
         $jenis  = strtoupper((string) ($this->request->getPost('jenis') ?? 'PAGI'));
         $jenis  = in_array($jenis, ['PAGI', 'SORE'], true) ? $jenis : 'PAGI';
+
+        if ($action !== 'tutup') {
+            $jamOps = JamOperasionalService::getStatus();
+            if (! $jamOps['buka']) {
+                return redirect()->back()->with(
+                    'error',
+                    'Tidak dapat membuka shift di luar jam operasional (' . $jamOps['label_jam'] . ', sekarang ' . $jamOps['waktu_sekarang'] . ').'
+                );
+            }
+        }
 
         if (DbHelper::isReady()) {
             $shiftModel = new ShiftModel();

@@ -7,6 +7,7 @@ use App\Models\LogAktivitasModel;
 use App\Models\MenuModel;
 use App\Models\PenggunaModel;
 use App\Services\DbHelper;
+use App\Services\JamOperasionalService;
 use App\Services\MockDataService;
 use App\Services\PesananService;
 use App\Services\StokService;
@@ -46,20 +47,26 @@ class PesananController extends BaseController
         }
 
         return view('pelanggan/checkout', [
-            'title'        => ($mode === 'buy_now' ? 'Beli Sekarang' : 'Keranjang & Checkout') . ' — Pojok UKM Tanjung Gading',
-            'topbarRight'  => 'Checkout',
-            'activeTab'    => '',
-            'activeTopbar' => $mode === 'cart' ? 'keranjang' : '',
-            'checkoutMode' => $mode,
-            'cart'         => $cart,
-            'totalQty'     => $totalQty,
-            'totalRp'      => $totalRp,
-            'maxCartQty'   => PesananService::MAX_TOTAL_CUPS_PER_ORDER,
+            'title'          => ($mode === 'buy_now' ? 'Beli Sekarang' : 'Keranjang & Checkout') . ' — Pojok UKM Tanjung Gading',
+            'topbarRight'    => 'Checkout',
+            'activeTab'      => '',
+            'activeTopbar'   => $mode === 'cart' ? 'keranjang' : '',
+            'checkoutMode'   => $mode,
+            'cart'           => $cart,
+            'totalQty'       => $totalQty,
+            'totalRp'        => $totalRp,
+            'maxCartQty'     => PesananService::MAX_TOTAL_CUPS_PER_ORDER,
+            'jamOperasional' => JamOperasionalService::getStatus(),
         ]);
     }
 
     public function store()
     {
+        $jamOps = JamOperasionalService::getStatus();
+        if (! $jamOps['buka']) {
+            return redirect()->back()->with('error', $jamOps['pesan']);
+        }
+
         $mode    = $this->request->getPost('mode') === 'buy_now' ? 'buy_now' : 'cart';
         $catatan = trim((string) $this->request->getPost('catatan'));
         if (mb_strlen($catatan) > 100) {

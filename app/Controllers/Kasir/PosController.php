@@ -5,6 +5,7 @@ namespace App\Controllers\Kasir;
 use App\Controllers\BaseController;
 use App\Models\MenuModel;
 use App\Services\DbHelper;
+use App\Services\JamOperasionalService;
 use App\Services\MockDataService;
 use App\Services\NavStatsService;
 use App\Services\PesananService;
@@ -97,6 +98,11 @@ class PosController extends BaseController
 
     public function storeOffline()
     {
+        $jamOps = JamOperasionalService::getStatus();
+        if (! $jamOps['buka']) {
+            return redirect()->back()->with('error', $jamOps['pesan']);
+        }
+
         $pelanggan = trim((string) $this->request->getPost('pelanggan'));
         if ($pelanggan === '') {
             $pelanggan = 'Pelanggan langsung';

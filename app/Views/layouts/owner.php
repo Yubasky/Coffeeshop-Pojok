@@ -1,6 +1,8 @@
 <?php
-$alertCount = \App\Services\NavStatsService::getAlertBahanCount();
-$shift      = \App\Services\NavStatsService::getActiveShiftSummary();
+$alertCount     = \App\Services\NavStatsService::getAlertBahanCount();
+$shift          = \App\Services\NavStatsService::getActiveShiftSummary();
+$jamOperasional = \App\Services\JamOperasionalService::getStatus();
+$tokoBuka       = (bool) ($jamOperasional['buka'] ?? true);
 ?>
 <!DOCTYPE html>
 <html lang="id">
@@ -22,10 +24,14 @@ $shift      = \App\Services\NavStatsService::getActiveShiftSummary();
             <div style="font-size:12.5px; color:var(--text-muted);">Workspace Owner (Pantau Jarak Jauh) · <?= date('d M Y · H.i') ?> WIB</div>
         </div>
     </div>
-    <div style="display:flex; align-items:center; gap:8px;">
-        <span class="badge <?= ! empty($shift['aktif']) ? 'badge-green' : 'badge-gray' ?>">
-            ● <?= ! empty($shift['aktif']) ? 'Toko buka' : 'Shift tutup' ?>
-        </span>
+    <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+        <?php if (! $tokoBuka): ?>
+            <span class="badge badge-red">● Toko tutup (<?= esc($jamOperasional['label_jam']) ?>)</span>
+        <?php elseif (! empty($shift['aktif'])): ?>
+            <span class="badge badge-green">● Toko buka</span>
+        <?php else: ?>
+            <span class="badge badge-amber">● Jam buka · Shift belum aktif</span>
+        <?php endif; ?>
         <span class="badge badge-gray">Owner · <?= esc(session()->get('user')['nama'] ?? 'Owner') ?></span>
         <a href="<?= site_url('logout') ?>" class="btn btn-sm btn-danger-soft">Keluar</a>
     </div>
