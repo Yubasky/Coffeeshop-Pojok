@@ -28,6 +28,7 @@ class PosController extends BaseController
                     'nama'     => $m['nama'],
                     'kategori' => $m['kategori'],
                     'harga'    => (int) $m['harga'],
+                    'foto_url' => $m['foto_url'] ?? null,
                     'aktif'    => true,
                 ];
             }, $menuRows);

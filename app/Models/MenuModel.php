@@ -18,6 +18,8 @@ class MenuModel extends Model
         'harga',
         'deskripsi',
         'foto_url',
+        'foto_mime',
+        'foto_data',
         'aktif',
         'waktu_dibuat',
         'waktu_diperbarui',
@@ -31,6 +33,7 @@ class MenuModel extends Model
     public function filterMenus(?bool $onlyActive = null, string $kategori = 'SEMUA', string $search = ''): array
     {
         $builder = $this->builder();
+        $builder->select('menu_id, nama, kategori, harga, deskripsi, foto_url, aktif, waktu_dibuat, waktu_diperbarui');
 
         if ($onlyActive !== null) {
             $builder->where('aktif', $onlyActive ? 'TRUE' : 'FALSE', false);
@@ -42,7 +45,7 @@ class MenuModel extends Model
         }
 
         if (trim($search) !== '') {
-            $builder->where('nama ILIKE', '%' . trim($search) . '%');
+            $builder->like('nama', trim($search), 'both', null, true);
         }
 
         return $builder->orderBy('menu_id', 'ASC')->get()->getResultArray();

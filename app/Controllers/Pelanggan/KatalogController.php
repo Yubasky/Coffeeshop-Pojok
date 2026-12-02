@@ -24,6 +24,7 @@ class KatalogController extends BaseController
                     'kategori'  => $m['kategori'],
                     'harga'     => (int) $m['harga'],
                     'deskripsi' => (string) ($m['deskripsi'] ?? ''),
+                    'foto_url'  => $m['foto_url'] ?? null,
                     'aktif'     => DbHelper::toBool($m['aktif']),
                 ];
             }, $rows);

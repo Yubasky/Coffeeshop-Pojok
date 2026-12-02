@@ -136,12 +136,18 @@ $this->setData([
 
             <div class="menu-grid" style="margin-bottom:16px; max-height:320px; overflow-y:auto; padding-right:2px;">
                 <?php foreach ($menus as $m): ?>
-                    <button type="button" class="card card-hover" style="padding:10px 12px; text-align:left; cursor:pointer; background:var(--surface-muted); box-shadow:none;"
+                    <?php $posImgUrl = \App\Services\UiHelper::menuImageUrl($m['foto_url'] ?? null); ?>
+                    <button type="button" class="card card-hover" style="padding:10px 12px; text-align:left; cursor:pointer; background:var(--surface-muted); box-shadow:none; display:flex; align-items:center; gap:10px;"
                             onclick="addPosItem(<?= (int) $m['id'] ?>, '<?= esc($m['nama'], 'js') ?>', <?= (int) $m['harga'] ?>)">
-                        <div style="font-weight:700; font-size:13.5px;"><?= esc($m['nama']) ?></div>
-                        <div style="display:flex; justify-content:space-between; font-size:12.5px; color:var(--text-muted); margin-top:4px;">
-                            <span>Rp <?= number_format($m['harga'], 0, ',', '.') ?></span>
-                            <span style="font-weight:800; color:var(--accent);">+</span>
+                        <?php if ($posImgUrl !== null): ?>
+                            <img src="<?= esc($posImgUrl) ?>" alt="<?= esc($m['nama']) ?>" style="width:40px; height:40px; border-radius:8px; object-fit:cover; border:1px solid var(--border); flex:0 0 auto;">
+                        <?php endif; ?>
+                        <div style="flex:1; min-width:0;">
+                            <div style="font-weight:700; font-size:13.5px;"><?= esc($m['nama']) ?></div>
+                            <div style="display:flex; justify-content:space-between; font-size:12.5px; color:var(--text-muted); margin-top:4px;">
+                                <span>Rp <?= number_format($m['harga'], 0, ',', '.') ?></span>
+                                <span style="font-weight:800; color:var(--accent);">+</span>
+                            </div>
                         </div>
                     </button>
                 <?php endforeach; ?>
