@@ -116,6 +116,35 @@ class PesananController extends BaseController
             return redirect()->to('/pelanggan/katalog')->with('error', 'Keranjang Anda masih kosong.');
         }
 
+        $totalCup = 0;
+        foreach ($cart as $c) {
+            $totalCup += (int) ($c['qty'] ?? 0);
+        }
+        if ($totalCup > PesananService::MAX_TOTAL_CUPS_PER_ORDER) {
+            return redirect()->back()->with(
+                'error',
+                'Total pesanan mandiri maksimal ' . PesananService::MAX_TOTAL_CUPS_PER_ORDER . ' cup per transaksi. Untuk pesanan lebih besar, silakan pesan langsung di kasir.'
+            );
+        }
+
+        $orders      = MockDataService::getOrders();
+        $unpaidCount = count(array_filter(
+            $orders,
+            static fn(array $o): bool => ($o['status_bayar'] ?? '') !== 'Lunas' && ($o['status_bar'] ?? '') !== 'Dibatalkan'
+        ));
+        if ($unpaidCount >= PesananService::MAX_UNPAID_ORDERS_PER_CUSTOMER) {
+            return redirect()->back()->with(
+                'error',
+                'Anda masih memiliki ' . $unpaidCount . ' pesanan yang belum dibayar (maksimal ' . PesananService::MAX_UNPAID_ORDERS_PER_CUSTOMER . '). Selesaikan pembayaran atau batalkan salah satu pesanan terlebih dahulu.'
+            );
+        }
+
+        $lastOrderTs = (int) (session()->get('last_order_ts') ?? 0);
+        if ($lastOrderTs > 0 && (time() - $lastOrderTs) < PesananService::ORDER_COOLDOWN_SECONDS) {
+            $sisa = max(1, PesananService::ORDER_COOLDOWN_SECONDS - (time() - $lastOrderTs));
+            return redirect()->back()->with('error', 'Mohon tunggu ' . $sisa . ' detik sebelum membuat pesanan baru.');
+        }
+
         $layanan = (string) ($this->request->getPost('layanan') ?? 'Minum di Tempat');
         if (! in_array($layanan, ['Minum di Tempat', 'Take Away'], true)) {
             $layanan = 'Minum di Tempat';
@@ -129,7 +158,6 @@ class PesananController extends BaseController
             $items[]  = ['nama' => $c['nama'], 'qty' => $c['qty'], 'harga' => $c['harga']];
         }
 
-        $orders = MockDataService::getOrders();
         $nextId = count($orders) + 1;
         $kode   = 'ORD-' . date('Ymd') . '-' . str_pad((string) $nextId, 4, '0', STR_PAD_LEFT);
         $user   = session()->get('user');
@@ -154,6 +182,7 @@ class PesananController extends BaseController
 
         array_unshift($orders, $newOrder);
         session()->set('mock_orders', $orders);
+        session()->set('last_order_ts', time());
         if ($mode === 'buy_now') {
             session()->remove('buy_now_item');
         } else {

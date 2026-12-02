@@ -21,7 +21,7 @@
         <a href="<?= site_url('pelanggan/katalog') ?>" class="btn btn-primary">Pilih Menu</a>
     </div>
 <?php else: ?>
-    <form action="<?= site_url('pelanggan/checkout') ?>" method="post">
+    <form id="checkout-form" action="<?= site_url('pelanggan/checkout') ?>" method="post">
         <?= csrf_field() ?>
         <input type="hidden" name="mode" value="<?= esc($checkoutMode ?? 'cart') ?>">
 
@@ -149,6 +149,23 @@
             submitEl.textContent = 'Bayar ' + totalTxt;
         }
     }
+
+    let isCheckoutSubmitting = false;
+    document.getElementById('checkout-form')?.addEventListener('submit', function (e) {
+        const submitBtn = document.getElementById('btn-submit-bayar');
+        if (e.submitter && e.submitter !== submitBtn) {
+            return;
+        }
+        if (isCheckoutSubmitting) {
+            e.preventDefault();
+            return;
+        }
+        isCheckoutSubmitting = true;
+        if (submitBtn) {
+            submitBtn.disabled = true;
+            submitBtn.textContent = 'Memproses pesanan...';
+        }
+    });
     </script>
 <?php endif; ?>
 <?= $this->endSection() ?>

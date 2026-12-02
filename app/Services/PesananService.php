@@ -16,6 +16,10 @@ use Throwable;
  */
 class PesananService
 {
+    public const MAX_UNPAID_ORDERS_PER_CUSTOMER = 2;
+    public const ORDER_COOLDOWN_SECONDS         = 15;
+    public const MAX_TOTAL_CUPS_PER_ORDER       = 20;
+
     /**
      * Menghasilkan nomor pesanan unik format ORD-YYYYMMDD-NNNN berdasarkan tanggal WIB.
      */
@@ -45,6 +49,45 @@ class PesananService
         ?string $layanan = null,
         ?string $metode = null
     ): array {
+        $totalCup = 0;
+        foreach ($cartItems as $item) {
+            $totalCup += (int) ($item['qty'] ?? $item['jumlah'] ?? 0);
+        }
+        if ($totalCup > self::MAX_TOTAL_CUPS_PER_ORDER) {
+            throw new RuntimeException(
+                'Total pesanan mandiri maksimal ' . self::MAX_TOTAL_CUPS_PER_ORDER . ' cup per transaksi. Untuk pesanan lebih besar, silakan pesan langsung di kasir.'
+            );
+        }
+
+        $db          = Database::connect();
+        $unpaidCount = $db->table('pesanan')
+            ->where('dibuat_oleh_id', $pelangganId)
+            ->where('status_pembayaran', 'BELUM_DIBAYAR')
+            ->where('status_pesanan', 'MENUNGGU')
+            ->countAllResults();
+
+        if ($unpaidCount >= self::MAX_UNPAID_ORDERS_PER_CUSTOMER) {
+            throw new RuntimeException(
+                'Anda masih memiliki ' . $unpaidCount . ' pesanan yang belum dibayar (maksimal ' . self::MAX_UNPAID_ORDERS_PER_CUSTOMER . '). Selesaikan pembayaran atau batalkan salah satu pesanan terlebih dahulu.'
+            );
+        }
+
+        $lastOrder = $db->table('pesanan')
+            ->select('waktu_dibuat')
+            ->where('dibuat_oleh_id', $pelangganId)
+            ->orderBy('pesanan_id', 'DESC')
+            ->limit(1)
+            ->get()
+            ->getRowArray();
+
+        if ($lastOrder && ! empty($lastOrder['waktu_dibuat'])) {
+            $elapsed = time() - strtotime((string) $lastOrder['waktu_dibuat']);
+            if ($elapsed < self::ORDER_COOLDOWN_SECONDS) {
+                $sisa = max(1, self::ORDER_COOLDOWN_SECONDS - $elapsed);
+                throw new RuntimeException('Mohon tunggu ' . $sisa . ' detik sebelum membuat pesanan baru.');
+            }
+        }
+
         return $this->createOrder(
             'MANDIRI',
             $pelangganId,
