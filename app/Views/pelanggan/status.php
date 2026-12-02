@@ -61,12 +61,15 @@
                 <div class="tracker-step" style="background:<?= $s4Bg ?>; color:<?= $s4Fg ?>;">4 Selesai</div>
             </div>
 
+            <?php $payInfo = \App\Services\UiHelper::paymentMethodInfo($order['metode'] ?? 'QRIS'); ?>
             <div style="font-size:12.5px; color:<?= $isSelesai ? 'var(--green-text)' : 'var(--text-muted)' ?>; font-weight:<?= $isSelesai ? '600' : '400' ?>;">
                 <?php if (! $isLunas): ?>
-                    <?php if (strcasecmp((string) ($order['metode'] ?? ''), 'Tunai') === 0): ?>
+                    <?php if ($payInfo['type'] === 'tunai'): ?>
                         Tunjukkan kode <strong><?= esc($order['kode']) ?></strong> dan selesaikan pembayaran <strong>Tunai</strong> di meja kasir.
+                    <?php elseif ($payInfo['type'] === 'qris'): ?>
+                        Scan <strong>QRIS</strong> di bawah, lalu tunjukkan bukti bayar &amp; kode <strong><?= esc($order['kode']) ?></strong> ke kasir.
                     <?php else: ?>
-                        Tunjukkan kode <strong><?= esc($order['kode']) ?></strong> dan selesaikan pembayaran <strong>QRIS</strong> di kasir.
+                        Selesaikan pembayaran ke <strong><?= esc($payInfo['label']) ?></strong> di bawah, lalu tunjukkan bukti transfer &amp; kode <strong><?= esc($order['kode']) ?></strong> ke kasir.
                     <?php endif; ?>
                 <?php elseif ($step === 'Menunggu'): ?>
                     Pembayaran lunas. Pesanan otomatis masuk ke antrean seduh petugas.
@@ -79,31 +82,86 @@
         <?php endif; ?>
     </div>
 
-    <?php if (! $isLunas && ! $isBatal && strcasecmp((string) ($order['metode'] ?? ''), 'QRIS') === 0): ?>
-        <!-- Kartu QRIS Statis -->
-        <div class="card qris-card" style="margin-bottom:14px;">
-            <div style="display:flex; justify-content:space-between; align-items:center; width:100%; margin-bottom:10px;">
-                <span style="font-weight:800; font-size:14.5px;">QRIS Pojok UKM Tanjung Gading</span>
-                <span class="badge badge-orange">QRIS Statis</span>
-            </div>
+    <?php if (! $isLunas && ! $isBatal): ?>
+        <?php if ($payInfo['type'] === 'qris'): ?>
+            <!-- Kartu QRIS -->
+            <div class="card qris-card" style="margin-bottom:14px;">
+                <div style="display:flex; justify-content:space-between; align-items:center; width:100%; margin-bottom:10px;">
+                    <span style="font-weight:800; font-size:14.5px;">QRIS Pojok UKM Tanjung Gading</span>
+                    <span class="badge badge-orange">QRIS</span>
+                </div>
 
-            <img src="<?= base_url('assets/qris-pojok-ukm.png') ?>" alt="QRIS Pojok UKM Tanjung Gading" class="qris-img">
+                <img src="<?= base_url('assets/qris-pojok-ukm.png') ?>" alt="QRIS Pojok UKM Tanjung Gading" class="qris-img">
 
-            <div style="font-size:13px; font-weight:700; margin-top:10px;">
-                Total bayar: <span style="color:var(--accent);">Rp <?= number_format($order['total'], 0, ',', '.') ?></span>
-            </div>
-            <div style="font-size:12px; color:var(--text-muted); margin-top:2px;">
-                Kode pesanan: <strong><?= esc($order['kode']) ?></strong>
-            </div>
+                <div style="font-size:13px; font-weight:700; margin-top:10px;">
+                    Total bayar: <span style="color:var(--accent);">Rp <?= number_format($order['total'], 0, ',', '.') ?></span>
+                </div>
+                <div style="font-size:12px; color:var(--text-muted); margin-top:2px;">
+                    Kode pesanan: <strong><?= esc($order['kode']) ?></strong>
+                </div>
 
-            <a href="<?= base_url('assets/qris-pojok-ukm.png') ?>" download="QRIS-<?= esc($order['kode']) ?>.png" class="btn btn-sm" style="margin-top:10px;">
-                Simpan / Download QRIS
-            </a>
+                <a href="<?= base_url('assets/qris-pojok-ukm.png') ?>" download="QRIS-<?= esc($order['kode']) ?>.png" class="btn btn-sm" style="margin-top:10px;">
+                    Simpan / Download QRIS
+                </a>
 
-            <div style="font-size:12px; color:var(--text-muted); margin-top:10px; text-align:center;">
-                Scan QRIS di atas, bayar sesuai total tagihan, lalu tunjukkan bukti bayar &amp; kode pesanan ke kasir untuk verifikasi.
+                <div style="font-size:12px; color:var(--text-muted); margin-top:10px; text-align:center;">
+                    Scan QRIS di atas, bayar sesuai total tagihan, lalu tunjukkan bukti bayar &amp; kode pesanan ke kasir untuk verifikasi.
+                </div>
             </div>
-        </div>
+        <?php elseif (in_array($payInfo['type'], ['ewallet', 'bank'], true)): ?>
+            <!-- Kartu Instruksi E-Wallet / Transfer Bank -->
+            <div class="card" style="margin-bottom:14px;">
+                <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:10px;">
+                    <span style="font-weight:800; font-size:14.5px;"><?= esc($payInfo['label']) ?></span>
+                    <span class="badge badge-orange"><?= esc($payInfo['group']) ?></span>
+                </div>
+
+                <div class="pay-account-box">
+                    <div>
+                        <div style="font-size:11.5px; color:var(--text-muted);">
+                            <?= $payInfo['type'] === 'bank' ? 'Nomor Rekening Tujuan' : 'Nomor ' . esc($payInfo['label']) . ' Tujuan' ?>
+                        </div>
+                        <div class="pay-account-number"><?= esc($payInfo['accountNumber'] ?? '') ?></div>
+                        <div style="font-size:12px; color:var(--text-muted);">a.n. <?= esc($payInfo['accountName'] ?? 'Pojok UKM Tanjung Gading') ?></div>
+                    </div>
+                    <button type="button" class="btn btn-sm" onclick="salinNomor(this, '<?= esc(str_replace('-', '', (string) ($payInfo['accountNumber'] ?? ''))) ?>')">
+                        Salin
+                    </button>
+                </div>
+
+                <div style="display:flex; justify-content:space-between; font-size:13px; margin-top:10px;">
+                    <span style="color:var(--text-muted);">Total transfer</span>
+                    <strong style="color:var(--accent);">Rp <?= number_format($order['total'], 0, ',', '.') ?></strong>
+                </div>
+                <div style="display:flex; justify-content:space-between; font-size:12.5px; margin-top:4px;">
+                    <span style="color:var(--text-muted);">Kode pesanan</span>
+                    <strong><?= esc($order['kode']) ?></strong>
+                </div>
+
+                <div style="font-size:12px; color:var(--text-muted); margin-top:10px;">
+                    Transfer sesuai nominal di atas, lalu tunjukkan bukti transfer &amp; kode pesanan ke kasir untuk verifikasi.
+                </div>
+            </div>
+            <script>
+            function salinNomor(btn, teks) {
+                if (navigator.clipboard && navigator.clipboard.writeText) {
+                    navigator.clipboard.writeText(teks).then(() => {
+                        btn.textContent = 'Tersalin ✓';
+                        setTimeout(() => btn.textContent = 'Salin', 1800);
+                    });
+                } else {
+                    const tmp = document.createElement('input');
+                    tmp.value = teks;
+                    document.body.appendChild(tmp);
+                    tmp.select();
+                    document.execCommand('copy');
+                    tmp.remove();
+                    btn.textContent = 'Tersalin ✓';
+                    setTimeout(() => btn.textContent = 'Salin', 1800);
+                }
+            }
+            </script>
+        <?php endif; ?>
     <?php endif; ?>
 
     <!-- Ringkasan Pesanan -->
@@ -127,7 +185,7 @@
         <?php endif; ?>
 
         <div style="font-size:12px; color:var(--text-muted); margin-top:8px;">
-            <?= $isLunas ? 'Pembayaran lunas · Struk tersedia di kasir.' : 'Pembayaran diverifikasi di kasir (QRIS / Tunai).' ?>
+            <?= $isLunas ? 'Pembayaran lunas · Struk tersedia di kasir.' : 'Pembayaran diverifikasi di kasir.' ?>
         </div>
     </div>
 

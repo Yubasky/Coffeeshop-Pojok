@@ -234,5 +234,107 @@ class UiHelper
 
         return base_url($rel) . (is_file($diskPath) ? '?v=' . filemtime($diskPath) : '');
     }
+
+    /**
+     * Daftar metode pembayaran yang didukung saat checkout pelanggan (Opsi A tanpa ubah DDL).
+     *
+     * @return array<string, array{label: string, group: string, type: string, accountNumber?: string, accountName?: string}>
+     */
+    public static function paymentMethods(): array
+    {
+        return [
+            'QRIS' => [
+                'label' => 'QRIS',
+                'group' => 'QRIS',
+                'type'  => 'qris',
+            ],
+            'GoPay' => [
+                'label'         => 'GoPay',
+                'group'         => 'E-Wallet',
+                'type'          => 'ewallet',
+                'accountNumber' => '0812-7000-4411',
+                'accountName'   => 'Pojok UKM Tanjung Gading',
+            ],
+            'OVO' => [
+                'label'         => 'OVO',
+                'group'         => 'E-Wallet',
+                'type'          => 'ewallet',
+                'accountNumber' => '0812-7000-4411',
+                'accountName'   => 'Pojok UKM Tanjung Gading',
+            ],
+            'DANA' => [
+                'label'         => 'DANA',
+                'group'         => 'E-Wallet',
+                'type'          => 'ewallet',
+                'accountNumber' => '0812-7000-4411',
+                'accountName'   => 'Pojok UKM Tanjung Gading',
+            ],
+            'ShopeePay' => [
+                'label'         => 'ShopeePay',
+                'group'         => 'E-Wallet',
+                'type'          => 'ewallet',
+                'accountNumber' => '0812-7000-4411',
+                'accountName'   => 'Pojok UKM Tanjung Gading',
+            ],
+            'Transfer BCA' => [
+                'label'         => 'Transfer Bank BCA',
+                'group'         => 'Transfer Bank',
+                'type'          => 'bank',
+                'accountNumber' => '8210-4455-90',
+                'accountName'   => 'Pojok UKM Tanjung Gading',
+            ],
+            'Transfer BRI' => [
+                'label'         => 'Transfer Bank BRI',
+                'group'         => 'Transfer Bank',
+                'type'          => 'bank',
+                'accountNumber' => '0342-01-008812-50-3',
+                'accountName'   => 'Pojok UKM Tanjung Gading',
+            ],
+            'Transfer Mandiri' => [
+                'label'         => 'Transfer Bank Mandiri',
+                'group'         => 'Transfer Bank',
+                'type'          => 'bank',
+                'accountNumber' => '109-00-1827456-2',
+                'accountName'   => 'Pojok UKM Tanjung Gading',
+            ],
+            'Tunai' => [
+                'label' => 'Tunai di Kasir',
+                'group' => 'Tunai',
+                'type'  => 'tunai',
+            ],
+        ];
+    }
+
+    /**
+     * Normalisasi nama metode pembayaran secara case-insensitive menjadi key kanonik.
+     */
+    public static function normalizePaymentMethod(?string $raw): ?string
+    {
+        $needle = trim((string) $raw);
+        if ($needle === '') {
+            return null;
+        }
+
+        foreach (self::paymentMethods() as $key => $info) {
+            if (strcasecmp($needle, $key) === 0 || strcasecmp($needle, $info['label']) === 0) {
+                return $key;
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * Ambil detail metadata metode pembayaran untuk tampilan UI.
+     *
+     * @return array{key: string, label: string, group: string, type: string, accountNumber?: string, accountName?: string}
+     */
+    public static function paymentMethodInfo(?string $raw): array
+    {
+        $methods = self::paymentMethods();
+        $key     = self::normalizePaymentMethod($raw) ?? 'QRIS';
+
+        return ['key' => $key] + $methods[$key];
+    }
 }
 

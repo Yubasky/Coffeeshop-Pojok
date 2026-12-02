@@ -487,6 +487,22 @@ button, input, select, textarea {
   background: #fff;
   padding: 8px;
 }
+.pay-account-box {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  background: var(--surface-subtle);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  padding: 12px;
+}
+.pay-account-number {
+  font-size: 17px;
+  font-weight: 800;
+  letter-spacing: .02em;
+  margin: 2px 0;
+}
 .password-card {
   margin-bottom: 14px;
 }

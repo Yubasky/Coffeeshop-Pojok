@@ -70,7 +70,7 @@ class PesananController extends BaseController
         }
 
         $metodeRaw = (string) ($this->request->getPost('metode') ?? 'QRIS');
-        $metode    = strcasecmp(trim($metodeRaw), 'Tunai') === 0 ? 'Tunai' : 'QRIS';
+        $metode    = UiHelper::normalizePaymentMethod($metodeRaw) ?? 'QRIS';
 
         if (DbHelper::isReady()) {
             if ($mode === 'buy_now') {
@@ -121,7 +121,7 @@ class PesananController extends BaseController
             $layanan = 'Minum di Tempat';
         }
 
-        $metode  = (string) ($this->request->getPost('metode') ?? 'QRIS');
+        $metode  = UiHelper::normalizePaymentMethod((string) ($this->request->getPost('metode') ?? 'QRIS')) ?? 'QRIS';
         $totalRp = 0;
         $items   = [];
         foreach ($cart as $c) {

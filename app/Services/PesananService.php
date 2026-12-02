@@ -554,6 +554,12 @@ class PesananService
                 : null;
             $kembalian = $uangDiterima !== null ? max(0, $uangDiterima - $total) : 0;
 
+            $metodeDisplay = $pay
+                ? ($pay['metode'] === 'TUNAI'
+                    ? 'Tunai'
+                    : (($pref['metode'] !== null && $pref['metode'] !== 'Tunai') ? $pref['metode'] : 'QRIS'))
+                : ($pref['metode'] ?? 'QRIS');
+
             $result[] = [
                 'id'                => $pid,
                 'kode'              => $kode,
@@ -564,7 +570,7 @@ class PesananService
                 'layanan'           => $pref['layanan'] ?? ($row['dipesan_oleh'] === 'MANDIRI' ? 'Mandiri (Online)' : 'Kasir (Langsung)'),
                 'status_bayar'      => $statusBayar,
                 'status_pembayaran' => (string) $row['status_pembayaran'],
-                'metode'            => $pay ? ($pay['metode'] === 'TUNAI' ? 'Tunai' : 'QRIS') : ($pref['metode'] ?? 'QRIS'),
+                'metode'            => $metodeDisplay,
                 'status_bar'        => $statusBar,
                 'status_pesanan'    => (string) $row['status_pesanan'],
                 'dikirim_barista'   => $row['status_pembayaran'] === 'LUNAS' && $row['status_pesanan'] !== 'DIBATALKAN',
@@ -699,13 +705,7 @@ class PesananService
             $layananClean = 'Minum di Tempat';
         }
 
-        $metodeClean = null;
-        $metodeTrim  = trim((string) $metode);
-        if (strcasecmp($metodeTrim, 'Tunai') === 0) {
-            $metodeClean = 'Tunai';
-        } elseif (strcasecmp($metodeTrim, 'QRIS') === 0) {
-            $metodeClean = 'QRIS';
-        }
+        $metodeClean = UiHelper::normalizePaymentMethod($metode);
 
         $meta = [];
         if ($layananClean !== null) {
@@ -735,8 +735,8 @@ class PesananService
             $layanan = strcasecmp($m[1], 'Take Away') === 0 ? 'Take Away' : 'Minum di Tempat';
         }
 
-        if (preg_match('/Metode:\s*(QRIS|Tunai)/i', $text, $m)) {
-            $metode = strcasecmp($m[1], 'Tunai') === 0 ? 'Tunai' : 'QRIS';
+        if (preg_match('/Metode:\s*([^|\]]+)/i', $text, $m)) {
+            $metode = UiHelper::normalizePaymentMethod($m[1]);
         }
 
         return [
