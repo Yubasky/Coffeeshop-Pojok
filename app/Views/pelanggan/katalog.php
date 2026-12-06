@@ -2,14 +2,13 @@
 
 <?= $this->section('content') ?>
 <?php
-$maxCartQty     = (int) ($maxCartQty ?? 3);
 $jamOperasional = $jamOperasional ?? \App\Services\JamOperasionalService::getStatus();
 $tokoBuka       = (bool) ($jamOperasional['buka'] ?? true);
 ?>
 <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:10px;">
     <div>
         <h1 style="font-size:24px; font-weight:800; margin:0 0 2px;">Mau ngopi apa?</h1>
-        <div style="font-size:12.5px; color:var(--text-muted);"><?= date('d M Y') ?> · <?= esc($jamOperasional['label_jam']) ?> · Maks. <?= $maxCartQty ?> minuman/pesanan</div>
+        <div style="font-size:12.5px; color:var(--text-muted);"><?= date('d M Y') ?> · <?= esc($jamOperasional['label_jam']) ?></div>
     </div>
     <?php if ($tokoBuka): ?>
         <span class="badge badge-green">● Buka</span>
@@ -27,7 +26,7 @@ $tokoBuka       = (bool) ($jamOperasional['buka'] ?? true);
 
 <?php if (($totalQty ?? 0) > 0): ?>
     <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-top:10px; padding:8px 12px; border-radius:10px; background:var(--surface-muted); font-size:12.5px;">
-        <span>Keranjang Anda: <strong><?= (int) $totalQty ?> / <?= $maxCartQty ?> minuman</strong></span>
+        <span>Keranjang Anda: <strong><?= (int) $totalQty ?> minuman</strong></span>
         <a href="<?= site_url('pelanggan/checkout') ?>" style="font-weight:700; color:var(--accent);">Lihat Keranjang →</a>
     </div>
 <?php endif; ?>
@@ -83,6 +82,6 @@ $tokoBuka       = (bool) ($jamOperasional['buka'] ?? true);
 <?php endif; ?>
 
 <p style="font-size:12px; color:var(--text-muted); margin-top:14px;">
-    Ketuk menu untuk melihat deskripsi &amp; memesan (maks. <?= $maxCartQty ?> minuman per pesanan) · Diseduh segar setelah pembayaran terkonfirmasi.
+    Ketuk menu untuk melihat deskripsi &amp; memesan · Diseduh segar setelah pembayaran terkonfirmasi.
 </p>
 <?= $this->endSection() ?>

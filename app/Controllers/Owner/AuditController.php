@@ -3,8 +3,6 @@
 namespace App\Controllers\Owner;
 
 use App\Controllers\BaseController;
-use App\Models\LogAktivitasModel;
-use App\Models\RiwayatStokModel;
 use App\Services\DbHelper;
 use App\Services\MockDataService;
 use Config\Database;
@@ -14,38 +12,79 @@ class AuditController extends BaseController
     public function index()
     {
         $tab       = (string) ($this->request->getGet('tab') ?? 'aktivitas');
+        if (! in_array($tab, ['aktivitas', 'pesanan', 'stok'], true)) {
+            $tab = 'aktivitas';
+        }
         $jenisAksi = strtoupper(trim((string) ($this->request->getGet('aksi') ?? 'SEMUA')));
-        $logs      = [];
+        $dari      = $this->normalizeDate((string) ($this->request->getGet('dari') ?? ''));
+        $sampai    = $this->normalizeDate((string) ($this->request->getGet('sampai') ?? ''));
+
+        if ($dari !== '' && $sampai !== '' && $dari > $sampai) {
+            [$dari, $sampai] = [$sampai, $dari];
+        }
+
+        $startBound = $dari !== '' ? ($dari . ' 00:00:00+07:00') : null;
+        $endBound   = $sampai !== '' ? ($sampai . ' 23:59:59+07:00') : null;
+
+        $logs           = [];
         $riwayatPesanan = [];
         $riwayatStok    = [];
 
         if (DbHelper::isReady()) {
-            $rows = (new LogAktivitasModel())->getTerbaru(100);
-            foreach ($rows as $r) {
-                if ($jenisAksi !== 'SEMUA' && strtoupper((string) $r['jenis_aksi']) !== $jenisAksi) {
-                    continue;
+            $db = Database::connect();
+
+            if ($tab === 'aktivitas') {
+                $builder = $db->table('log_aktivitas la')
+                    ->select('la.*, u.nama AS nama_pengguna, u.peran AS peran_pengguna')
+                    ->join('pengguna u', 'u.pengguna_id = la.pengguna_id', 'left');
+
+                if ($jenisAksi !== 'SEMUA') {
+                    $builder->where('UPPER(la.jenis_aksi)', $jenisAksi);
                 }
-                $pelaku = $r['nama_pengguna']
-                    ? ($r['nama_pengguna'] . ' / ' . ($r['peran_pengguna'] ?? '-'))
-                    : 'Sistem / Guest';
+                if ($startBound !== null) {
+                    $builder->where('la.waktu_dibuat >=', $startBound);
+                }
+                if ($endBound !== null) {
+                    $builder->where('la.waktu_dibuat <=', $endBound);
+                }
 
-                $logs[] = [
-                    'waktu'      => date('d M Y · H.i', strtotime((string) $r['waktu_dibuat'])) . ' WIB',
-                    'pelaku'     => $pelaku,
-                    'jenis_aksi' => $r['jenis_aksi'],
-                    'entitas'    => trim(($r['entitas'] ?? '-') . ($r['entitas_id'] ? ' #' . $r['entitas_id'] : '')),
-                    'keterangan' => $r['keterangan'] ?? ($r['detail_json'] ?? '-'),
-                ];
-            }
+                $rows = $builder
+                    ->orderBy('la.waktu_dibuat', 'DESC')
+                    ->orderBy('la.log_aktivitas_id', 'DESC')
+                    ->limit(200)
+                    ->get()
+                    ->getResultArray();
 
-            if ($tab === 'pesanan') {
-                $rpRows = Database::connect()->table('riwayat_pesanan rp')
+                foreach ($rows as $r) {
+                    $pelaku = $r['nama_pengguna']
+                        ? ($r['nama_pengguna'] . ' / ' . ($r['peran_pengguna'] ?? '-'))
+                        : 'Sistem / Guest';
+
+                    $logs[] = [
+                        'waktu'      => date('d M Y · H.i', strtotime((string) $r['waktu_dibuat'])) . ' WIB',
+                        'pelaku'     => $pelaku,
+                        'jenis_aksi' => $r['jenis_aksi'],
+                        'entitas'    => trim(($r['entitas'] ?? '-') . ($r['entitas_id'] ? ' #' . $r['entitas_id'] : '')),
+                        'keterangan' => $r['keterangan'] ?? ($r['detail_json'] ?? '-'),
+                    ];
+                }
+            } elseif ($tab === 'pesanan') {
+                $builder = $db->table('riwayat_pesanan rp')
                     ->select('rp.*, p.nomor_pesanan, u.nama AS nama_pengguna, u.peran AS peran_pengguna')
                     ->join('pesanan p', 'p.pesanan_id = rp.pesanan_id', 'left')
-                    ->join('pengguna u', 'u.pengguna_id = rp.diubah_oleh_id', 'left')
+                    ->join('pengguna u', 'u.pengguna_id = rp.diubah_oleh_id', 'left');
+
+                if ($startBound !== null) {
+                    $builder->where('rp.waktu_dibuat >=', $startBound);
+                }
+                if ($endBound !== null) {
+                    $builder->where('rp.waktu_dibuat <=', $endBound);
+                }
+
+                $rpRows = $builder
                     ->orderBy('rp.waktu_dibuat', 'DESC')
                     ->orderBy('rp.riwayat_pesanan_id', 'DESC')
-                    ->limit(100)
+                    ->limit(200)
                     ->get()
                     ->getResultArray();
 
@@ -60,17 +99,35 @@ class AuditController extends BaseController
                     ];
                 }
             } elseif ($tab === 'stok') {
-                $rsRows = (new RiwayatStokModel())->getMutasiTerbaru(100);
+                $builder = $db->table('riwayat_stok rs')
+                    ->select('rs.*, b.nama AS nama_bahan, b.satuan, u.nama AS nama_pengguna')
+                    ->join('bahan_baku b', 'b.bahan_baku_id = rs.bahan_baku_id', 'left')
+                    ->join('pengguna u', 'u.pengguna_id = rs.pengguna_id', 'left');
+
+                if ($startBound !== null) {
+                    $builder->where('rs.waktu_dibuat >=', $startBound);
+                }
+                if ($endBound !== null) {
+                    $builder->where('rs.waktu_dibuat <=', $endBound);
+                }
+
+                $rsRows = $builder
+                    ->orderBy('rs.waktu_dibuat', 'DESC')
+                    ->orderBy('rs.riwayat_stok_id', 'DESC')
+                    ->limit(200)
+                    ->get()
+                    ->getResultArray();
+
                 foreach ($rsRows as $rs) {
                     $delta = (float) $rs['jumlah_perubahan'];
                     $sign  = $delta > 0 ? '+' : '';
                     $riwayatStok[] = [
-                        'waktu'     => date('d M Y · H.i', strtotime((string) $rs['waktu_dibuat'])) . ' WIB',
-                        'bahan'     => $rs['nama_bahan'] ?? '-',
-                        'jenis'     => $rs['jenis_perubahan'],
-                        'perubahan' => $sign . number_format($delta, 2, ',', '.') . ' ' . ($rs['satuan'] ?? ''),
-                        'pelaku'    => $rs['nama_pengguna'] ?? 'Sistem',
-                        'keterangan'=> $rs['keterangan'] ?? '-',
+                        'waktu'      => date('d M Y · H.i', strtotime((string) $rs['waktu_dibuat'])) . ' WIB',
+                        'bahan'      => $rs['nama_bahan'] ?? '-',
+                        'jenis'      => $rs['jenis_perubahan'],
+                        'perubahan'  => $sign . number_format($delta, 2, ',', '.') . ' ' . ($rs['satuan'] ?? ''),
+                        'pelaku'     => $rs['nama_pengguna'] ?? 'Sistem',
+                        'keterangan' => $rs['keterangan'] ?? '-',
                     ];
                 }
             }
@@ -99,7 +156,19 @@ class AuditController extends BaseController
             'riwayatPesanan' => $riwayatPesanan,
             'riwayatStok'    => $riwayatStok,
             'jenisAksi'      => $jenisAksi,
+            'dari'           => $dari,
+            'sampai'         => $sampai,
             'usingDb'        => DbHelper::isReady(),
         ]);
+    }
+
+    private function normalizeDate(string $value): string
+    {
+        $clean = trim($value);
+        if (preg_match('/^\d{4}-\d{2}-\d{2}$/', $clean) !== 1) {
+            return '';
+        }
+        [$y, $m, $d] = array_map('intval', explode('-', $clean));
+        return checkdate($m, $d, $y) ? $clean : '';
     }
 }

@@ -18,7 +18,7 @@ class PesananService
 {
     public const MAX_UNPAID_ORDERS_PER_CUSTOMER = 2;
     public const ORDER_COOLDOWN_SECONDS         = 15;
-    public const MAX_TOTAL_CUPS_PER_ORDER       = 3;
+    public const MAX_TOTAL_CUPS_PER_ORDER       = 20;
 
     /**
      * Menghasilkan nomor pesanan unik format ORD-YYYYMMDD-NNNN berdasarkan tanggal WIB.
@@ -57,7 +57,7 @@ class PesananService
         }
         if ($totalCup > self::MAX_TOTAL_CUPS_PER_ORDER) {
             throw new RuntimeException(
-                'Maksimal pemesanan mandiri pelanggan adalah ' . self::MAX_TOTAL_CUPS_PER_ORDER . ' minuman per pesanan. Untuk pesanan lebih dari ' . self::MAX_TOTAL_CUPS_PER_ORDER . ' minuman, silakan pesan langsung di kasir.'
+                'Total pesanan mandiri maksimal ' . self::MAX_TOTAL_CUPS_PER_ORDER . ' cup per transaksi. Untuk pesanan lebih besar, silakan pesan langsung di kasir.'
             );
         }
 

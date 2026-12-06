@@ -497,6 +497,16 @@ input {
   padding-right: 48px;
 }
 
+/* Sembunyikan ikon mata bawaan browser (Edge/Chromium) agar tidak dobel dengan tombol toggle kustom */
+input[type="password"]::-ms-reveal,
+input[type="password"]::-ms-clear {
+  display: none;
+}
+
+.password-toggle svg[hidden] {
+  display: none !important;
+}
+
 .form-input::placeholder {
   color: var(--text-muted);
 }

@@ -90,7 +90,6 @@ class KatalogController extends BaseController
             'cart'           => $cart,
             'totalQty'       => $totalQty,
             'totalRp'        => $totalRp,
-            'maxCartQty'     => PesananService::MAX_TOTAL_CUPS_PER_ORDER,
             'jamOperasional' => JamOperasionalService::getStatus(),
         ]);
     }
@@ -162,8 +161,6 @@ class KatalogController extends BaseController
             'hideBottomNav'  => true,
             'menu'           => $menu,
             'inCart'         => $inCart,
-            'cartTotalQty'   => $cartTotalQty,
-            'maxCartQty'     => PesananService::MAX_TOTAL_CUPS_PER_ORDER,
             'jamOperasional' => JamOperasionalService::getStatus(),
             'bahanUtama'     => UiHelper::bahanUtamaForMenu($menu['nama'], $menu['kategori']),
         ]);
@@ -176,15 +173,10 @@ class KatalogController extends BaseController
             return redirect()->back()->with('error', $jamOps['pesan']);
         }
 
-        $maxQty    = PesananService::MAX_TOTAL_CUPS_PER_ORDER;
         $menuId    = (int) $this->request->getPost('menu_id');
-        $qty       = max(1, (int) ($this->request->getPost('qty') ?? 1));
+        $qty       = max(1, min(99, (int) ($this->request->getPost('qty') ?? 1)));
         $action    = (string) $this->request->getPost('action');
         $foundMenu = null;
-
-        if ($qty > $maxQty) {
-            return redirect()->back()->with('error', 'Maksimal ' . $maxQty . ' minuman per pesanan pelanggan.');
-        }
 
         if (DbHelper::isReady()) {
             $stokService = new StokService();
@@ -224,30 +216,19 @@ class KatalogController extends BaseController
                 'menu_id' => $foundMenu['id'],
                 'nama'    => $foundMenu['nama'],
                 'harga'   => $foundMenu['harga'],
-                'qty'     => min($maxQty, $qty),
+                'qty'     => $qty,
                 'catatan' => '',
             ]);
 
             return redirect()->to('/pelanggan/checkout?mode=buy_now');
         }
 
-        $cart         = session()->get('mock_cart') ?? [];
-        $currentTotal = 0;
-        $currentMenu  = 0;
+        $cart        = session()->get('mock_cart') ?? [];
+        $currentMenu = 0;
         foreach ($cart as $ci) {
-            $q = (int) ($ci['qty'] ?? 0);
-            $currentTotal += $q;
             if ((int) ($ci['menu_id'] ?? 0) === $menuId) {
-                $currentMenu += $q;
+                $currentMenu += (int) ($ci['qty'] ?? 0);
             }
-        }
-
-        if (($currentTotal + $qty) > $maxQty) {
-            $sisa = max(0, $maxQty - $currentTotal);
-            $msg  = $sisa === 0
-                ? 'Keranjang sudah mencapai batas maksimal ' . $maxQty . ' minuman per pesanan. Silakan checkout atau kurangi item di keranjang.'
-                : 'Maksimal ' . $maxQty . ' minuman per pesanan pelanggan. Sisa kuota keranjang Anda tinggal ' . $sisa . ' minuman.';
-            return redirect()->back()->with('error', $msg);
         }
 
         if ($estimasiPorsi !== null && ($currentMenu + $qty) > $estimasiPorsi) {
@@ -257,7 +238,7 @@ class KatalogController extends BaseController
         $updated = false;
         foreach ($cart as &$item) {
             if ((int) ($item['menu_id'] ?? 0) === $menuId) {
-                $item['qty'] = min($maxQty, (int) ($item['qty'] ?? 0) + $qty);
+                $item['qty'] = min(99, (int) ($item['qty'] ?? 0) + $qty);
                 $updated     = true;
                 break;
             }
@@ -277,7 +258,7 @@ class KatalogController extends BaseController
         session()->set('mock_cart', $cart);
 
         return redirect()->to('/pelanggan/menu/' . $foundMenu['id'])
-            ->with('success', $foundMenu['nama'] . ($qty > 1 ? ' (' . $qty . '×)' : '') . ' ditambahkan ke keranjang (' . ($currentTotal + $qty) . '/' . $maxQty . ' cup).');
+            ->with('success', $foundMenu['nama'] . ($qty > 1 ? ' (' . $qty . '×)' : '') . ' ditambahkan ke keranjang.');
     }
 
     public function updateCart()
@@ -286,7 +267,6 @@ class KatalogController extends BaseController
             MockDataService::initSession();
         }
 
-        $maxQty = PesananService::MAX_TOTAL_CUPS_PER_ORDER;
         $menuId = (int) $this->request->getPost('menu_id');
         $delta  = (int) $this->request->getPost('delta');
         $mode   = (string) ($this->request->getPost('mode') ?? 'cart') === 'buy_now' ? 'buy_now' : 'cart';
@@ -309,35 +289,20 @@ class KatalogController extends BaseController
                 return redirect()->to('/pelanggan/katalog');
             }
 
-            if ($newQty > $maxQty) {
-                return redirect()->to('/pelanggan/checkout?mode=buy_now')
-                    ->with('error', 'Maksimal ' . $maxQty . ' minuman per pesanan pelanggan.');
-            }
-
-            $buyNow['qty'] = $newQty;
+            $buyNow['qty'] = min(99, $newQty);
             session()->set('buy_now_item', $buyNow);
 
             return redirect()->to('/pelanggan/checkout?mode=buy_now');
         }
 
-        $cart         = session()->get('mock_cart') ?? [];
-        $currentTotal = 0;
-        foreach ($cart as $ci) {
-            $currentTotal += (int) ($ci['qty'] ?? 0);
-        }
-
-        if (! $remove && $delta > 0 && ($currentTotal + $delta) > $maxQty) {
-            return redirect()->to('/pelanggan/checkout')
-                ->with('error', 'Maksimal ' . $maxQty . ' minuman di keranjang per pesanan pelanggan.');
-        }
-
+        $cart    = session()->get('mock_cart') ?? [];
         $newCart = [];
         foreach ($cart as $item) {
             if ((int) ($item['menu_id'] ?? 0) === $menuId) {
                 if ($remove) {
                     continue;
                 }
-                $item['qty'] = min($maxQty, (int) ($item['qty'] ?? 1) + $delta);
+                $item['qty'] = min(99, (int) ($item['qty'] ?? 1) + $delta);
             }
             if ((int) ($item['qty'] ?? 0) > 0) {
                 $newCart[] = $item;
