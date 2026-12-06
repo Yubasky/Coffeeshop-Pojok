@@ -50,21 +50,6 @@
                 <section id="auth-card" class="auth-form-panel" aria-label="Formulir autentikasi">
                     <?= $this->renderSection('content') ?>
                 </section>
-
-                <section class="steps-compact" aria-label="Alur pemesanan">
-                    <div class="step-chip">
-                        <span class="step-chip-num">01</span>
-                        <span class="step-chip-text">Pilih Menu</span>
-                    </div>
-                    <div class="step-chip">
-                        <span class="step-chip-num">02</span>
-                        <span class="step-chip-text">Bayar Kasir / QRIS</span>
-                    </div>
-                    <div class="step-chip">
-                        <span class="step-chip-num">03</span>
-                        <span class="step-chip-text">Siap Diambil</span>
-                    </div>
-                </section>
             </main>
         </div>
     </div>
