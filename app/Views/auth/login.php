@@ -3,8 +3,6 @@
 <?= $this->section('content') ?>
 <?php
 $isDbActive  = ! empty($usingDb);
-$defaultUser = $isDbActive ? 'dewi_l' : 'ayu.pelanggan';
-$defaultPass = $isDbActive ? 'Pojok123!' : 'password123';
 $activeMode  = ($mode ?? 'login') === 'register' ? 'register' : 'login';
 $flashError  = session()->getFlashdata('error');
 ?>
@@ -51,7 +49,6 @@ $flashError  = session()->getFlashdata('error');
                         name="username"
                         class="form-input"
                         placeholder="Masukkan username"
-                        value="<?= esc(old('username') ?: $defaultUser) ?>"
                         autocomplete="username"
                         aria-describedby="err-login-username"
                         required
@@ -72,7 +69,6 @@ $flashError  = session()->getFlashdata('error');
                         name="password"
                         class="form-input has-toggle"
                         placeholder="Masukkan password"
-                        value="<?= esc($defaultPass) ?>"
                         autocomplete="current-password"
                         aria-describedby="err-login-password"
                         required
@@ -136,7 +132,7 @@ $flashError  = session()->getFlashdata('error');
                         id="reg-user"
                         name="username"
                         class="form-input"
-                        placeholder="Username baru (unik)"
+                        placeholder="Username baru"
                         value="<?= esc(old('username')) ?>"
                         autocomplete="username"
                         aria-describedby="err-reg-user"

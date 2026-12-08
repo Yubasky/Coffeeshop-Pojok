@@ -32,9 +32,11 @@ final class OwnerMenuCrudTest extends CIUnitTestCase
         $result->assertSee('Komposisi Resep');
         $result->assertSee('Hapus Menu');
         $result->assertSee('Simpan Perubahan');
-        $result->assertSee('Tersimpan di database');
+        $result->assertDontSee('Tersimpan di database');
+        $result->assertDontSee('resep_menu');
         $body = $result->getBody();
         $this->assertStringContainsString('enctype="multipart/form-data"', $body);
+        $this->assertStringContainsString('id="menu-add-modal"', $body);
         $this->assertStringContainsString('class="switch-slider"', $body);
         $this->assertStringContainsString('openEditMenuModal(', $body);
         $this->assertStringNotContainsString('Kelola Resep (', $body);

@@ -5,23 +5,35 @@ $flashError   = session()->getFlashdata('error');
 <?php if ($flashSuccess || $flashError): ?>
     <div class="toast-stack" role="status" aria-live="polite">
         <?php if ($flashSuccess): ?>
-            <div class="toast toast-success" data-duration="3800">
+            <div class="toast toast-success" data-duration="3600">
                 <span class="toast-icon" aria-hidden="true">
-                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none"><path d="M5 13l4 4L19 7" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                    <svg width="18" height="18" viewBox="0 0 20 20" fill="none">
+                        <circle cx="10" cy="10" r="9" fill="currentColor"/>
+                        <path d="M6.4 10.3l2.3 2.3 4.9-5.1" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+                    </svg>
                 </span>
                 <div class="toast-message"><?= esc($flashSuccess) ?></div>
-                <button type="button" class="toast-close" aria-label="Tutup notifikasi">×</button>
-                <span class="toast-progress" style="animation-duration: 3800ms;"></span>
+                <button type="button" class="toast-close" aria-label="Tutup notifikasi">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true">
+                        <path d="M18 6 6 18M6 6l12 12"/>
+                    </svg>
+                </button>
             </div>
         <?php endif; ?>
         <?php if ($flashError): ?>
-            <div class="toast toast-error" data-duration="5500">
+            <div class="toast toast-error" data-duration="5200">
                 <span class="toast-icon" aria-hidden="true">
-                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="9" stroke="currentColor" stroke-width="2"/><path d="M12 8v5M12 16h.01" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>
+                    <svg width="18" height="18" viewBox="0 0 20 20" fill="none">
+                        <circle cx="10" cy="10" r="9" fill="currentColor"/>
+                        <path d="M10 6.2v4.4M10 13.7h.01" stroke="#fff" stroke-width="2" stroke-linecap="round"/>
+                    </svg>
                 </span>
                 <div class="toast-message"><?= esc($flashError) ?></div>
-                <button type="button" class="toast-close" aria-label="Tutup notifikasi">×</button>
-                <span class="toast-progress" style="animation-duration: 5500ms;"></span>
+                <button type="button" class="toast-close" aria-label="Tutup notifikasi">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true">
+                        <path d="M18 6 6 18M6 6l12 12"/>
+                    </svg>
+                </button>
             </div>
         <?php endif; ?>
     </div>
@@ -42,8 +54,7 @@ $flashError   = session()->getFlashdata('error');
         }
 
         stack.querySelectorAll('.toast').forEach((toast) => {
-            const duration = parseInt(toast.dataset.duration || '3800', 10);
-            const progress = toast.querySelector('.toast-progress');
+            const duration = parseInt(toast.dataset.duration || '3600', 10);
             let remaining = duration;
             let start = Date.now();
             let timer = setTimeout(() => dismissToast(toast), remaining);
@@ -59,12 +70,10 @@ $flashError   = session()->getFlashdata('error');
             toast.addEventListener('mouseenter', () => {
                 clearTimeout(timer);
                 remaining = Math.max(0, remaining - (Date.now() - start));
-                if (progress) progress.style.animationPlayState = 'paused';
             });
 
             toast.addEventListener('mouseleave', () => {
                 start = Date.now();
-                if (progress) progress.style.animationPlayState = 'running';
                 timer = setTimeout(() => dismissToast(toast), remaining);
             });
         });

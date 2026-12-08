@@ -19,17 +19,19 @@ class StokController extends BaseController
     public function index()
     {
         $search  = trim((string) $this->request->getGet('q'));
-        $tab     = (string) ($this->request->getGet('tab') ?? 'daftar');
+        $tabRaw  = (string) ($this->request->getGet('tab') ?? 'daftar');
+        $tab     = $tabRaw === 'mutasi' ? 'mutasi' : 'daftar';
         $modeRaw = (string) ($this->request->getGet('mode') ?? 'awal');
         $mode    = in_array($modeRaw, ['awal', 'darurat', 'tutup'], true) ? $modeRaw : 'awal';
+        $page    = max(1, (int) ($this->request->getGet('page') ?? 1));
         $user    = session()->get('user');
         $isOwner = ($user['role'] ?? '') === 'OWNER';
 
         if (DbHelper::isReady()) {
-            [$bahan, $mutasi] = $this->loadFromDatabase($search);
+            $allBahan = $this->loadBahanFromDatabase($tab === 'daftar' ? $search : '');
 
             if (! $isOwner && $mode === 'darurat') {
-                usort($bahan, static function (array $a, array $b): int {
+                usort($allBahan, static function (array $a, array $b): int {
                     $rank = ['Habis' => 0, 'Kritis' => 1, 'Menipis' => 2, 'Aman' => 3];
                     $ra   = $rank[$a['status']] ?? 4;
                     $rb   = $rank[$b['status']] ?? 4;
@@ -37,28 +39,44 @@ class StokController extends BaseController
                 });
             }
 
+            $alertCounts = $this->countAlertStatuses($allBahan);
+            $totalBahan  = count($allBahan);
+
+            if ($tab === 'mutasi') {
+                $mutasiRes  = $this->loadMutasiPaginatedFromDatabase($search, $page, 10);
+                $bahanPage  = [];
+                $mutasiPage = $mutasiRes['items'];
+                $pagination = $mutasiRes['pagination'];
+            } else {
+                $paginated  = UiHelper::paginateArray($allBahan, $page, 10);
+                $bahanPage  = $paginated['items'];
+                $mutasiPage = [];
+                $pagination = $paginated['pagination'];
+            }
+
             return view('stok/index', [
-                'title'     => 'Stok Bahan Baku — Pojok UKM Tanjung Gading',
-                'activeNav' => 'stok',
-                'staffTab'  => 'stok',
-                'isOwner'   => $isOwner,
-                'shift'     => NavStatsService::getActiveShiftSummary(),
-                'bahan'     => $bahan,
-                'mutasi'    => $mutasi,
-                'search'    => $search,
-                'tab'       => $tab,
-                'mode'      => $mode,
+                'title'        => 'Stok Bahan Baku — Pojok UKM Tanjung Gading',
+                'activeNav'    => 'stok',
+                'staffTab'     => 'stok',
+                'isOwner'      => $isOwner,
+                'shift'        => NavStatsService::getActiveShiftSummary(),
+                'bahan'        => $bahanPage,
+                'totalBahan'   => $totalBahan,
+                'alertCounts'  => $alertCounts,
+                'mutasi'       => $mutasiPage,
+                'pagination'   => $pagination,
+                'search'       => $search,
+                'tab'          => $tab,
+                'mode'         => $mode,
             ]);
         }
 
         MockDataService::initSession();
 
-        $bahan = array_filter(MockDataService::getBahan(), static function ($b) use ($search) {
-            if ($search !== '' && stripos($b['nama'], $search) === false) {
-                return false;
-            }
-            return true;
-        });
+        $rawBahan = MockDataService::getBahan();
+        if ($tab === 'daftar' && $search !== '') {
+            $rawBahan = array_filter($rawBahan, static fn($b) => stripos($b['nama'], $search) !== false);
+        }
 
         $mockMutasi = MockDataService::getMutasi();
         $bahanEnriched = array_map(static function (array $b) use ($mockMutasi): array {
@@ -74,19 +92,43 @@ class StokController extends BaseController
                 static fn(array $m): bool => stripos((string) ($m['keterangan'] ?? ''), (string) $b['nama']) !== false
             ));
             return $b;
-        }, array_values($bahan));
+        }, array_values($rawBahan));
+
+        $alertCounts = $this->countAlertStatuses($bahanEnriched);
+        $totalBahan  = count($bahanEnriched);
+
+        if ($tab === 'mutasi') {
+            $filteredMutasi = $search === ''
+                ? $mockMutasi
+                : array_values(array_filter(
+                    $mockMutasi,
+                    static fn(array $m): bool => stripos(($m['keterangan'] ?? '') . ' ' . ($m['sumber'] ?? '') . ' ' . ($m['pelaku'] ?? ''), $search) !== false
+                ));
+            $paginated  = UiHelper::paginateArray($filteredMutasi, $page, 10);
+            $bahanPage  = [];
+            $mutasiPage = $paginated['items'];
+            $pagination = $paginated['pagination'];
+        } else {
+            $paginated  = UiHelper::paginateArray($bahanEnriched, $page, 10);
+            $bahanPage  = $paginated['items'];
+            $mutasiPage = [];
+            $pagination = $paginated['pagination'];
+        }
 
         return view('stok/index', [
-            'title'     => 'Stok Bahan Baku — Pojok UKM Tanjung Gading',
-            'activeNav' => 'stok',
-            'staffTab'  => 'stok',
-            'isOwner'   => $isOwner,
-            'shift'     => MockDataService::getShift(),
-            'bahan'     => $bahanEnriched,
-            'mutasi'    => $mockMutasi,
-            'search'    => $search,
-            'tab'       => $tab,
-            'mode'      => $mode,
+            'title'        => 'Stok Bahan Baku — Pojok UKM Tanjung Gading',
+            'activeNav'    => 'stok',
+            'staffTab'     => 'stok',
+            'isOwner'      => $isOwner,
+            'shift'        => MockDataService::getShift(),
+            'bahan'        => $bahanPage,
+            'totalBahan'   => $totalBahan,
+            'alertCounts'  => $alertCounts,
+            'mutasi'       => $mutasiPage,
+            'pagination'   => $pagination,
+            'search'       => $search,
+            'tab'          => $tab,
+            'mode'         => $mode,
         ]);
     }
 
@@ -94,20 +136,26 @@ class StokController extends BaseController
     {
         $user    = session()->get('user');
         $isOwner = ($user['role'] ?? '') === 'OWNER';
+        $page    = max(1, (int) ($this->request->getGet('page') ?? 1));
 
         if (DbHelper::isReady()) {
-            [, $mutasi] = $this->loadFromDatabase('');
+            $mutasiRes  = $this->loadMutasiPaginatedFromDatabase('', $page, 10);
+            $mutasi     = $mutasiRes['items'];
+            $pagination = $mutasiRes['pagination'];
         } else {
             MockDataService::initSession();
-            $mutasi = MockDataService::getMutasi();
+            $paginated  = UiHelper::paginateArray(MockDataService::getMutasi(), $page, 10);
+            $mutasi     = $paginated['items'];
+            $pagination = $paginated['pagination'];
         }
 
         return view('stok/riwayat', [
-            'title'     => 'Riwayat Mutasi Stok — Pojok UKM Tanjung Gading',
-            'activeNav' => 'stok',
-            'staffTab'  => 'stok',
-            'isOwner'   => $isOwner,
-            'mutasi'    => $mutasi,
+            'title'      => 'Riwayat Mutasi Stok — Pojok UKM Tanjung Gading',
+            'activeNav'  => 'stok',
+            'staffTab'   => 'stok',
+            'isOwner'    => $isOwner,
+            'mutasi'     => $mutasi,
+            'pagination' => $pagination,
         ]);
     }
 
@@ -360,7 +408,7 @@ class StokController extends BaseController
 
         MockDataService::addAudit($user['nama'] . ' / ' . $user['role'], 'Tambah Bahan Baku', $nama . ' (+' . $stok . ' ' . $satuan . ')');
 
-        return redirect()->to('/stok')->with('success', 'Bahan baku "' . $nama . '" ditambahkan beserta pencatatan STOK_AWAL.');
+        return redirect()->to('/stok')->with('success', 'Bahan baku "' . $nama . '" berhasil ditambahkan.');
     }
 
     public function koreksi(int $id)
@@ -505,19 +553,43 @@ class StokController extends BaseController
         return redirect()->to('/stok?mode=tutup')->with('success', 'Opname fisik "' . $namaBahan . '" berhasil dicatat.');
     }
 
-    private function loadFromDatabase(string $search): array
+    private function countAlertStatuses(array $bahanList): array
+    {
+        $habis   = 0;
+        $kritis  = 0;
+        $menipis = 0;
+        foreach ($bahanList as $b) {
+            $status = (string) ($b['status'] ?? '');
+            if ($status === 'Habis') {
+                $habis++;
+            } elseif ($status === 'Kritis') {
+                $kritis++;
+            } elseif ($status === 'Menipis') {
+                $menipis++;
+            }
+        }
+
+        return [
+            'total'   => $habis + $kritis + $menipis,
+            'habis'   => $habis,
+            'kritis'  => $kritis,
+            'menipis' => $menipis,
+        ];
+    }
+
+    private function loadBahanFromDatabase(string $search): array
     {
         (new StokService())->sinkronkanKetersediaanMenu(null, null, false);
 
         $bahanModel = new BahanBakuModel();
         if ($search !== '') {
-            $bahanModel->where('nama ILIKE', '%' . $search . '%');
+            $bahanModel->like('nama', $search, 'both', null, true);
         }
         $bahanRows       = $bahanModel->orderBy('bahan_baku_id', 'ASC')->findAll();
         $resepDetailMap  = (new ResepMenuModel())->getResepDetailGroupedByBahan();
         $mutasiByBahanDb = (new RiwayatStokModel())->getMutasiGroupedByBahan(10);
 
-        $bahan = array_map(static function (array $b) use ($resepDetailMap, $mutasiByBahanDb): array {
+        return array_map(static function (array $b) use ($resepDetailMap, $mutasiByBahanDb): array {
             $bid     = (int) $b['bahan_baku_id'];
             $stok    = (float) $b['stok_terkini'];
             $minimum = NavStatsService::ambangMinimum((string) $b['satuan']);
@@ -596,9 +668,37 @@ class StokController extends BaseController
                 'keyword'            => $kw,
             ];
         }, $bahanRows);
+    }
 
-        $mutasiRows = (new RiwayatStokModel())->getMutasiTerbaru(25);
-        $mutasi     = array_map(static function (array $m): array {
+    /**
+     * @return array{items: array<int, array<string, mixed>>, pagination: array<string, int>}
+     */
+    private function loadMutasiPaginatedFromDatabase(string $search, int $page, int $perPage = 10): array
+    {
+        $db      = \Config\Database::connect();
+        $builder = $db->table('riwayat_stok rs')
+            ->select('rs.*, b.nama AS nama_bahan, b.satuan, u.nama AS nama_pengguna')
+            ->join('bahan_baku b', 'b.bahan_baku_id = rs.bahan_baku_id', 'left')
+            ->join('pengguna u', 'u.pengguna_id = rs.pengguna_id', 'left');
+
+        if ($search !== '') {
+            $builder->groupStart()
+                ->like('b.nama', $search, 'both', null, true)
+                ->orLike('rs.keterangan', $search, 'both', null, true)
+                ->groupEnd();
+        }
+
+        $total = (int) $builder->countAllResults(false);
+        $meta  = UiHelper::buildPaginationMeta($total, $page, $perPage);
+
+        $rows = $builder
+            ->orderBy('rs.waktu_dibuat', 'DESC')
+            ->orderBy('rs.riwayat_stok_id', 'DESC')
+            ->limit($meta['perPage'], $meta['offset'])
+            ->get()
+            ->getResultArray();
+
+        $mutasi = array_map(static function (array $m): array {
             $delta = (float) $m['jumlah_perubahan'];
             $sign  = $delta > 0 ? '+' : '';
             return [
@@ -607,9 +707,12 @@ class StokController extends BaseController
                 'sumber'     => $m['jenis_perubahan'] . ($m['keterangan'] ? ' · ' . $m['keterangan'] : ''),
                 'pelaku'     => $m['nama_pengguna'] ?? 'Sistem',
             ];
-        }, $mutasiRows);
+        }, $rows);
 
-        return [$bahan, $mutasi];
+        return [
+            'items'      => $mutasi,
+            'pagination' => $meta,
+        ];
     }
 
     public static function keywordForBahan(string $nama): string

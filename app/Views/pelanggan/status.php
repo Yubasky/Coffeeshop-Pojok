@@ -83,6 +83,26 @@
     </div>
 
     <?php if (! $isLunas && ! $isBatal): ?>
+        <?php
+        $sisaDetik   = max(0, (int) ($order['sisa_detik_bayar'] ?? 0));
+        $batasWib    = (string) ($order['batas_bayar_wib'] ?? '');
+        $countdownMm = str_pad((string) intdiv($sisaDetik, 60), 2, '0', STR_PAD_LEFT);
+        $countdownSs = str_pad((string) ($sisaDetik % 60), 2, '0', STR_PAD_LEFT);
+        ?>
+        <div class="alert alert-amber" id="payment-deadline-box" data-sisa-detik="<?= $sisaDetik ?>" style="display:flex; justify-content:space-between; align-items:center; gap:12px; margin-bottom:14px;">
+            <div>
+                <div style="font-weight:800; font-size:13px;">Batas Waktu Pembayaran</div>
+                <div style="font-size:12px; margin-top:2px;">
+                    Selesaikan pembayaran<?= $batasWib !== '' ? ' sebelum <strong>' . esc($batasWib) . '</strong>' : ' dalam 15 menit' ?> agar pesanan tidak dibatalkan otomatis.
+                </div>
+            </div>
+            <div style="text-align:right; flex-shrink:0;">
+                <div id="payment-countdown-timer" style="font-size:18px; font-weight:800; font-variant-numeric:tabular-nums; letter-spacing:.02em;">
+                    <?= $countdownMm ?>:<?= $countdownSs ?>
+                </div>
+                <div style="font-size:11px; opacity:.85;">sisa waktu</div>
+            </div>
+        </div>
         <?php if ($payInfo['type'] === 'qris'): ?>
             <!-- Kartu QRIS -->
             <div class="card qris-card" style="margin-bottom:14px;">
@@ -226,6 +246,35 @@
     <?php if (! in_array($step, ['Selesai', 'Dibatalkan'], true)): ?>
         <script>
         let reloadTimer = setTimeout(() => window.location.reload(), 5000);
+        (function () {
+            const box = document.getElementById('payment-deadline-box');
+            const timerEl = document.getElementById('payment-countdown-timer');
+            if (!box || !timerEl) return;
+            let remaining = parseInt(box.getAttribute('data-sisa-detik') || '0', 10);
+            function renderTick() {
+                const mins = String(Math.floor(remaining / 60)).padStart(2, '0');
+                const secs = String(remaining % 60).padStart(2, '0');
+                timerEl.textContent = mins + ':' + secs;
+                if (remaining <= 180) {
+                    box.classList.remove('alert-amber');
+                    box.classList.add('alert-error');
+                }
+            }
+            renderTick();
+            const tickInterval = setInterval(() => {
+                if (remaining <= 0) {
+                    clearInterval(tickInterval);
+                    window.location.reload();
+                    return;
+                }
+                remaining--;
+                renderTick();
+                if (remaining <= 0) {
+                    clearInterval(tickInterval);
+                    setTimeout(() => window.location.reload(), 400);
+                }
+            }, 1000);
+        })();
         function bukaKonfirmasiBatal() {
             if (reloadTimer) {
                 clearTimeout(reloadTimer);

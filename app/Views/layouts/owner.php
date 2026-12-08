@@ -76,5 +76,16 @@ $tokoBuka       = (bool) ($jamOperasional['buka'] ?? true);
         <?= $this->renderSection('content') ?>
     </main>
 </div>
+<script>
+(function () {
+    function syncTopbarHeight() {
+        var topbar = document.querySelector('.staff-topbar');
+        if (!topbar) return;
+        document.documentElement.style.setProperty('--topbar-h', topbar.offsetHeight + 'px');
+    }
+    syncTopbarHeight();
+    window.addEventListener('resize', syncTopbarHeight);
+})();
+</script>
 </body>
 </html>

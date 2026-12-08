@@ -80,7 +80,36 @@ class MockDataService
     public static function getOrders(): array
     {
         self::initSession();
-        return session()->get('mock_orders') ?? [];
+        $orders  = session()->get('mock_orders') ?? [];
+        $now     = time();
+        $changed = false;
+
+        foreach ($orders as &$o) {
+            if (! isset($o['waktu_dibuat_ts'])) {
+                $o['waktu_dibuat_ts'] = $now;
+                $changed              = true;
+            }
+            $batasTs          = ((int) $o['waktu_dibuat_ts']) + PesananService::UNPAID_TIMEOUT_SECONDS;
+            $o['batas_bayar_ts']  = $batasTs;
+            $o['batas_bayar_wib'] = date('H.i', $batasTs) . ' WIB';
+
+            $isUnpaidActive = ($o['status_bayar'] ?? '') !== 'Lunas' && ($o['status_bar'] ?? '') === 'Menunggu';
+            if ($isUnpaidActive && $now >= $batasTs) {
+                $o['status_bar']        = 'Dibatalkan';
+                $o['alasan_pembatalan'] = PesananService::AUTO_CANCEL_TIMEOUT_REASON;
+                $o['sisa_detik_bayar']  = 0;
+                $changed                = true;
+            } else {
+                $o['sisa_detik_bayar'] = $isUnpaidActive ? max(0, $batasTs - $now) : 0;
+            }
+        }
+        unset($o);
+
+        if ($changed) {
+            session()->set('mock_orders', $orders);
+        }
+
+        return $orders;
     }
 
     public static function getCart(): array
@@ -209,6 +238,7 @@ class MockDataService
                 'status_bar'       => 'Menunggu',
                 'dikirim_barista'  => false,
                 'waktu'            => '09.41 WIB',
+                'waktu_dibuat_ts'  => time(),
                 'durasi'           => '00:00',
                 'total'            => 36000,
                 'catatan'          => 'Less sugar, es sedikit',

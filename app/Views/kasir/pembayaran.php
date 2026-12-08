@@ -103,6 +103,21 @@ $defaultMetode  = strtoupper((string) ($order['metode'] ?? 'QRIS')) === 'TUNAI' 
             </div>
             <a href="<?= site_url('barista/antrean') ?>" class="btn btn-primary btn-block">Buka Antrean Seduh →</a>
         <?php else: ?>
+            <?php
+            $sisaDetik   = max(0, (int) ($order['sisa_detik_bayar'] ?? 0));
+            $batasWib    = (string) ($order['batas_bayar_wib'] ?? '');
+            $countdownMm = str_pad((string) intdiv($sisaDetik, 60), 2, '0', STR_PAD_LEFT);
+            $countdownSs = str_pad((string) ($sisaDetik % 60), 2, '0', STR_PAD_LEFT);
+            ?>
+            <div class="alert <?= $sisaDetik <= 180 ? 'alert-error' : 'alert-amber' ?>" id="kasir-deadline-box" data-sisa-detik="<?= $sisaDetik ?>" style="display:flex; justify-content:space-between; align-items:center; gap:10px; margin-bottom:14px;">
+                <div style="font-size:12.5px;">
+                    <strong>Batas Waktu Pembayaran (15 Menit)</strong><br>
+                    Pesanan belum dibayar akan dibatalkan otomatis<?= $batasWib !== '' ? ' pada <strong>' . esc($batasWib) . '</strong>' : '' ?>.
+                </div>
+                <div id="kasir-countdown-timer" style="font-size:18px; font-weight:800; font-variant-numeric:tabular-nums; flex-shrink:0;">
+                    <?= $countdownMm ?>:<?= $countdownSs ?>
+                </div>
+            </div>
             <form action="<?= site_url('kasir/pembayaran/' . $order['id'] . '/bayar') ?>" method="post">
                 <?= csrf_field() ?>
                 <input type="hidden" name="metode" id="pay-metode" value="<?= esc($defaultMetode) ?>">
@@ -138,7 +153,7 @@ $defaultMetode  = strtoupper((string) ($order['metode'] ?? 'QRIS')) === 'TUNAI' 
                 <?php endif; ?>
 
                 <div class="alert alert-success" style="margin-top:12px; margin-bottom:0;">
-                    ✓ <strong>Transaksi Atomik:</strong> Saat Lunas, stok bahan baku dipotong otomatis sesuai <code>resep_menu</code> dan pesanan masuk ke <strong>Antrean Seduh</strong>.
+                    ✓ Saat pembayaran dikonfirmasi Lunas, stok bahan baku otomatis berkurang sesuai resep dan pesanan masuk ke <strong>Antrean Seduh</strong>.
                 </div>
             </form>
         <?php endif; ?>
@@ -191,7 +206,7 @@ $defaultMetode  = strtoupper((string) ($order['metode'] ?? 'QRIS')) === 'TUNAI' 
                         <input type="text" name="alasan" maxlength="255" class="input" placeholder="Alasan wajib * · Contoh: Pelanggan ubah pesanan" required>
                     </div>
                     <button type="submit" class="btn btn-danger-soft btn-block">Batalkan Pesanan</button>
-                    <div style="font-size:12px; color:var(--text-muted); margin-top:8px;">Jika sudah lunas, stok bahan baku otomatis dikembalikan (<code>PENGEMBALIAN</code>) &amp; tercatat di Audit Log.</div>
+                    <div style="font-size:12px; color:var(--text-muted); margin-top:8px;">Jika sudah lunas, stok bahan baku otomatis dikembalikan dan tercatat di riwayat aktivitas.</div>
                 </form>
             </div>
         <?php endif; ?>
@@ -211,5 +226,30 @@ function hitungKembalian(total) {
     const kembali = Math.max(0, diterima - total);
     document.getElementById('tunai-kembalian').value = 'Kembalian · Rp ' + kembali.toLocaleString('id-ID');
 }
+(function () {
+    const box = document.getElementById('kasir-deadline-box');
+    const timerEl = document.getElementById('kasir-countdown-timer');
+    if (!box || !timerEl) return;
+    let remaining = parseInt(box.getAttribute('data-sisa-detik') || '0', 10);
+    const interval = setInterval(() => {
+        if (remaining <= 0) {
+            clearInterval(interval);
+            window.location.reload();
+            return;
+        }
+        remaining--;
+        const m = String(Math.floor(remaining / 60)).padStart(2, '0');
+        const s = String(remaining % 60).padStart(2, '0');
+        timerEl.textContent = m + ':' + s;
+        if (remaining <= 180) {
+            box.classList.remove('alert-amber');
+            box.classList.add('alert-error');
+        }
+        if (remaining <= 0) {
+            clearInterval(interval);
+            setTimeout(() => window.location.reload(), 400);
+        }
+    }, 1000);
+})();
 </script>
 <?= $this->endSection() ?>

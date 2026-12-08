@@ -33,6 +33,7 @@ class PembayaranService
         }
 
         $db           = Database::connect();
+        (new PesananService())->batalkanPesananKedaluwarsa($db);
         $bayarModel   = new PembayaranModel($db);
         $riwayatStok  = new RiwayatStokModel($db);
         $logModel     = new LogAktivitasModel($db);
@@ -51,7 +52,7 @@ class PembayaranService
             }
 
             $pesanan = $db->query(
-                'SELECT pesanan_id, nomor_pesanan, status_pembayaran, status_pesanan FROM pesanan WHERE pesanan_id = ? FOR UPDATE',
+                'SELECT pesanan_id, nomor_pesanan, status_pembayaran, status_pesanan, alasan_pembatalan, waktu_dibuat FROM pesanan WHERE pesanan_id = ? FOR UPDATE',
                 [$pesananId]
             )->getRowArray();
 
@@ -64,7 +65,17 @@ class PembayaranService
             }
 
             if ($pesanan['status_pesanan'] === 'DIBATALKAN') {
+                if (($pesanan['alasan_pembatalan'] ?? null) === PesananService::AUTO_CANCEL_TIMEOUT_REASON) {
+                    throw new RuntimeException('Pesanan ' . $pesanan['nomor_pesanan'] . ' telah melewati batas waktu pembayaran 15 menit dan otomatis dibatalkan.');
+                }
                 throw new RuntimeException('Pesanan yang sudah dibatalkan tidak dapat dibayar.');
+            }
+
+            $createdTs = strtotime((string) ($pesanan['waktu_dibuat'] ?? ''));
+            if ($createdTs !== false && (time() - $createdTs) >= PesananService::UNPAID_TIMEOUT_SECONDS) {
+                $db->transRollback();
+                (new PesananService())->batalkanPesananKedaluwarsa($db);
+                throw new RuntimeException('Pesanan ' . $pesanan['nomor_pesanan'] . ' telah melewati batas waktu pembayaran 15 menit dan otomatis dibatalkan.');
             }
 
             $totalRow = $db->query(

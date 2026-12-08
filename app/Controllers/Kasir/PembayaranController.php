@@ -59,7 +59,7 @@ class PembayaranController extends BaseController
         $delta  = (int) $this->request->getPost('delta');
 
         if (! DbHelper::isReady()) {
-            return redirect()->back()->with('error', 'Ubah item pesanan hanya tersedia dalam mode database aktif.');
+            return redirect()->back()->with('error', 'Fitur ubah item pesanan saat ini belum tersedia.');
         }
 
         $user    = session()->get('user');
@@ -110,6 +110,10 @@ class PembayaranController extends BaseController
 
         foreach ($orders as &$o) {
             if ($o['id'] === $id) {
+                if (($o['status_bar'] ?? '') === 'Dibatalkan') {
+                    return redirect()->to('/kasir/pembayaran/' . $id)
+                        ->with('error', $o['alasan_pembatalan'] ?? 'Pesanan yang sudah dibatalkan tidak dapat dibayar.');
+                }
                 $o['status_bayar']    = 'Lunas';
                 $o['metode']          = $metode;
                 $o['dikirim_barista'] = true;

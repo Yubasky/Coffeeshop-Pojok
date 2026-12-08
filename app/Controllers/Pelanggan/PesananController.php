@@ -109,7 +109,7 @@ class PesananController extends BaseController
             }
 
             return redirect()->to('/pelanggan/status/' . $hasil['nomor_pesanan'])
-                ->with('success', 'Pesanan ' . $hasil['nomor_pesanan'] . ' berhasil dibuat. Silakan selesaikan pembayaran di kasir.');
+                ->with('success', 'Pesanan ' . $hasil['nomor_pesanan'] . ' berhasil dibuat. Selesaikan pembayaran dalam 15 menit.');
         }
 
         MockDataService::initSession();
@@ -170,22 +170,28 @@ class PesananController extends BaseController
         $kode   = 'ORD-' . date('Ymd') . '-' . str_pad((string) $nextId, 4, '0', STR_PAD_LEFT);
         $user   = session()->get('user');
 
-        $newOrder = [
-            'id'              => $nextId,
-            'kode'            => $kode,
-            'nomor_pendek'    => '#' . str_pad((string) $nextId, 4, '0', STR_PAD_LEFT),
-            'pelanggan'       => $user['nama'] ?? 'Pelanggan',
-            'kanal'           => 'Online',
-            'layanan'         => $layanan,
-            'status_bayar'    => 'Belum Dibayar',
-            'metode'          => $metode,
-            'status_bar'      => 'Menunggu',
-            'dikirim_barista' => false,
-            'waktu'           => date('H.i') . ' WIB',
-            'durasi'          => '00:00',
-            'total'           => $totalRp,
-            'catatan'         => $catatan,
-            'items'           => $items,
+        $createdTs = time();
+        $batasTs   = $createdTs + PesananService::UNPAID_TIMEOUT_SECONDS;
+        $newOrder  = [
+            'id'               => $nextId,
+            'kode'             => $kode,
+            'nomor_pendek'     => '#' . str_pad((string) $nextId, 4, '0', STR_PAD_LEFT),
+            'pelanggan'        => $user['nama'] ?? 'Pelanggan',
+            'kanal'            => 'Online',
+            'layanan'          => $layanan,
+            'status_bayar'     => 'Belum Dibayar',
+            'metode'           => $metode,
+            'status_bar'       => 'Menunggu',
+            'dikirim_barista'  => false,
+            'waktu'            => date('H.i', $createdTs) . ' WIB',
+            'waktu_dibuat_ts'  => $createdTs,
+            'batas_bayar_ts'   => $batasTs,
+            'batas_bayar_wib'  => date('H.i', $batasTs) . ' WIB',
+            'sisa_detik_bayar' => PesananService::UNPAID_TIMEOUT_SECONDS,
+            'durasi'           => '00:00',
+            'total'            => $totalRp,
+            'catatan'          => $catatan,
+            'items'            => $items,
         ];
 
         array_unshift($orders, $newOrder);
@@ -198,7 +204,7 @@ class PesananController extends BaseController
         }
 
         return redirect()->to('/pelanggan/status/' . $kode)
-            ->with('success', 'Pesanan ' . $kode . ' berhasil dibuat. Silakan selesaikan pembayaran.');
+            ->with('success', 'Pesanan ' . $kode . ' berhasil dibuat. Selesaikan pembayaran dalam 15 menit.');
     }
 
     public function status(?string $kodePesanan = null)
@@ -483,7 +489,7 @@ class PesananController extends BaseController
         );
 
         return redirect()->to('/pelanggan/akun')
-            ->with('success', 'Kata sandi berhasil diperbarui (mode simulasi).');
+            ->with('success', 'Kata sandi berhasil diperbarui.');
     }
 
     private function validateCartItems(array $rawItems): array

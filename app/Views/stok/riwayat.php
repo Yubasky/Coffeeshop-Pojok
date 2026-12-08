@@ -43,4 +43,10 @@
         </tbody>
     </table>
 </div>
+
+<?= view('partials/pagination', [
+    'pagination' => $pagination ?? null,
+    'basePath'   => 'stok/riwayat',
+    'query'      => [],
+]) ?>
 <?= $this->endSection() ?>

@@ -19,6 +19,116 @@ class PesananService
     public const MAX_UNPAID_ORDERS_PER_CUSTOMER = 2;
     public const ORDER_COOLDOWN_SECONDS         = 15;
     public const MAX_TOTAL_CUPS_PER_ORDER       = 20;
+    public const UNPAID_TIMEOUT_MINUTES         = 15;
+    public const UNPAID_TIMEOUT_SECONDS         = 900;
+    public const AUTO_CANCEL_TIMEOUT_REASON     = 'Dibatalkan otomatis karena melewati batas waktu pembayaran 15 menit.';
+
+    /**
+     * Membatalkan otomatis seluruh pesanan BELUM_DIBAYAR & MENUNGGU yang melewati batas 15 menit.
+     */
+    public function batalkanPesananKedaluwarsa(?BaseConnection $db = null): int
+    {
+        $db     = $db ?? Database::connect();
+        $nowTs  = time();
+        $cutoff = date('Y-m-d H:i:sP', $nowTs - self::UNPAID_TIMEOUT_SECONDS);
+
+        $candidates = $db->query(
+            "SELECT pesanan_id, nomor_pesanan, dibuat_oleh_id, waktu_dibuat
+             FROM pesanan
+             WHERE status_pembayaran = 'BELUM_DIBAYAR'
+               AND status_pesanan = 'MENUNGGU'
+               AND waktu_dibuat <= ?",
+            [$cutoff]
+        )->getResultArray();
+
+        if (empty($candidates)) {
+            return 0;
+        }
+
+        $fallbackUser = $db->query(
+            "SELECT pengguna_id
+             FROM pengguna
+             ORDER BY CASE WHEN peran = 'OWNER' THEN 0 ELSE 1 END, pengguna_id ASC
+             LIMIT 1"
+        )->getRowArray();
+        $fallbackActorId = isset($fallbackUser['pengguna_id']) ? (int) $fallbackUser['pengguna_id'] : null;
+
+        $cancelled = 0;
+        foreach ($candidates as $cand) {
+            $pid = (int) $cand['pesanan_id'];
+            $now = date('Y-m-d H:i:sP');
+
+            $db->transBegin();
+            try {
+                $locked = $db->query(
+                    'SELECT pesanan_id, nomor_pesanan, dibuat_oleh_id, status_pembayaran, status_pesanan, waktu_dibuat
+                     FROM pesanan
+                     WHERE pesanan_id = ?
+                     FOR UPDATE SKIP LOCKED',
+                    [$pid]
+                )->getRowArray();
+
+                if (
+                    ! $locked
+                    || $locked['status_pembayaran'] !== 'BELUM_DIBAYAR'
+                    || $locked['status_pesanan'] !== 'MENUNGGU'
+                ) {
+                    $db->transRollback();
+                    continue;
+                }
+
+                $createdTs = strtotime((string) $locked['waktu_dibuat']);
+                if ($createdTs !== false && ($nowTs - $createdTs) < self::UNPAID_TIMEOUT_SECONDS) {
+                    $db->transRollback();
+                    continue;
+                }
+
+                $actorId = ! empty($locked['dibuat_oleh_id']) ? (int) $locked['dibuat_oleh_id'] : $fallbackActorId;
+                if ($actorId === null || $actorId <= 0) {
+                    $db->transRollback();
+                    continue;
+                }
+
+                $db->table('pesanan')
+                    ->where('pesanan_id', $pid)
+                    ->update([
+                        'status_pesanan'     => 'DIBATALKAN',
+                        'dibatalkan_oleh_id' => $actorId,
+                        'waktu_batal'        => $now,
+                        'alasan_pembatalan'  => self::AUTO_CANCEL_TIMEOUT_REASON,
+                        'waktu_diperbarui'   => $now,
+                    ]);
+
+                (new RiwayatPesananModel($db))->insert([
+                    'pesanan_id'     => $pid,
+                    'status_lama'    => 'MENUNGGU',
+                    'status_baru'    => 'DIBATALKAN',
+                    'diubah_oleh_id' => $actorId,
+                    'catatan'        => self::AUTO_CANCEL_TIMEOUT_REASON,
+                    'waktu_dibuat'   => $now,
+                ]);
+
+                (new LogAktivitasModel($db))->catat(
+                    null,
+                    'PESANAN_KEDALUWARSA',
+                    'pesanan',
+                    $pid,
+                    [
+                        'nomor_pesanan' => $locked['nomor_pesanan'],
+                        'batas_menit'   => self::UNPAID_TIMEOUT_MINUTES,
+                    ],
+                    'Pesanan ' . $locked['nomor_pesanan'] . ' dibatalkan otomatis karena melewati batas waktu pembayaran ' . self::UNPAID_TIMEOUT_MINUTES . ' menit'
+                );
+
+                $db->transCommit();
+                $cancelled++;
+            } catch (Throwable $e) {
+                $db->transRollback();
+            }
+        }
+
+        return $cancelled;
+    }
 
     /**
      * Menghasilkan nomor pesanan unik format ORD-YYYYMMDD-NNNN berdasarkan tanggal WIB.
@@ -61,7 +171,9 @@ class PesananService
             );
         }
 
-        $db          = Database::connect();
+        $db = Database::connect();
+        $this->batalkanPesananKedaluwarsa($db);
+
         $unpaidCount = $db->table('pesanan')
             ->where('dibuat_oleh_id', $pelangganId)
             ->where('status_pembayaran', 'BELUM_DIBAYAR')
@@ -116,12 +228,13 @@ class PesananService
         $alasanShort = mb_substr($alasan, 0, 255);
 
         $db  = Database::connect();
+        $this->batalkanPesananKedaluwarsa($db);
         $now = date('Y-m-d H:i:sP');
 
         $db->transBegin();
         try {
             $pesanan = $db->query(
-                'SELECT pesanan_id, nomor_pesanan, dibuat_oleh_id, status_pembayaran, status_pesanan FROM pesanan WHERE pesanan_id = ? FOR UPDATE',
+                'SELECT pesanan_id, nomor_pesanan, dibuat_oleh_id, status_pembayaran, status_pesanan, alasan_pembatalan FROM pesanan WHERE pesanan_id = ? FOR UPDATE',
                 [$pesananId]
             )->getRowArray();
 
@@ -138,6 +251,9 @@ class PesananService
             }
 
             if ($pesanan['status_pesanan'] !== 'MENUNGGU') {
+                if (($pesanan['alasan_pembatalan'] ?? null) === self::AUTO_CANCEL_TIMEOUT_REASON) {
+                    throw new RuntimeException('Pesanan ini telah otomatis dibatalkan karena melewati batas waktu pembayaran 15 menit.');
+                }
                 throw new RuntimeException('Pesanan ini sudah tidak dapat dibatalkan.');
             }
 
@@ -216,12 +332,13 @@ class PesananService
         }
 
         $db  = Database::connect();
+        $this->batalkanPesananKedaluwarsa($db);
         $now = date('Y-m-d H:i:sP');
 
         $db->transBegin();
         try {
             $pesanan = $db->query(
-                'SELECT pesanan_id, nomor_pesanan, status_pembayaran, status_pesanan FROM pesanan WHERE pesanan_id = ? FOR UPDATE',
+                'SELECT pesanan_id, nomor_pesanan, status_pembayaran, status_pesanan, alasan_pembatalan FROM pesanan WHERE pesanan_id = ? FOR UPDATE',
                 [$pesananId]
             )->getRowArray();
 
@@ -230,7 +347,10 @@ class PesananService
             }
 
             if ($pesanan['status_pembayaran'] !== 'BELUM_DIBAYAR' || $pesanan['status_pesanan'] !== 'MENUNGGU') {
-                throw new RuntimeException('Hanya pesanan BELUM_DIBAYAR dan MENUNGGU yang itemnya dapat diubah.');
+                if (($pesanan['alasan_pembatalan'] ?? null) === self::AUTO_CANCEL_TIMEOUT_REASON) {
+                    throw new RuntimeException('Pesanan telah melewati batas waktu pembayaran 15 menit dan otomatis dibatalkan.');
+                }
+                throw new RuntimeException('Hanya pesanan belum dibayar yang masih menunggu yang itemnya dapat diubah.');
             }
 
             $detailModel = new DetailPesananModel($db);
@@ -410,6 +530,8 @@ class PesananService
      */
     public function getPesananById(int $pesananId): ?array
     {
+        $this->batalkanPesananKedaluwarsa();
+
         $row = (new PesananModel())->find($pesananId);
         if (! is_array($row)) {
             return null;
@@ -425,6 +547,8 @@ class PesananService
      */
     public function getPesananByNomor(string $nomorPesanan): ?array
     {
+        $this->batalkanPesananKedaluwarsa();
+
         $row = (new PesananModel())->where('nomor_pesanan', trim($nomorPesanan))->first();
         if (! is_array($row)) {
             return null;
@@ -440,7 +564,9 @@ class PesananService
      */
     public function getDaftarPesananKasir(string $kanal = 'Semua', string $status = 'Semua', string $search = ''): array
     {
-        $db   = Database::connect();
+        $db = Database::connect();
+        $this->batalkanPesananKedaluwarsa($db);
+
         $rows = $db->table('pesanan')
             ->orderBy("CASE WHEN status_pembayaran = 'BELUM_DIBAYAR' AND status_pesanan <> 'DIBATALKAN' THEN 0 ELSE 1 END", 'ASC', false)
             ->orderBy('waktu_dibuat', 'DESC')
@@ -507,6 +633,8 @@ class PesananService
      */
     public function getPesananPelanggan(int $pelangganId, int $limit = 20): array
     {
+        $this->batalkanPesananKedaluwarsa();
+
         $rows = (new PesananModel())
             ->where('dibuat_oleh_id', $pelangganId)
             ->orderBy('waktu_dibuat', 'DESC')
@@ -604,7 +732,12 @@ class PesananService
             ];
             $statusBar = $statusBarMap[$row['status_pesanan']] ?? 'Menunggu';
 
-            $waktuRef = $pay['waktu_bayar'] ?? $row['waktu_dibuat'];
+            $waktuRef       = $pay['waktu_bayar'] ?? $row['waktu_dibuat'];
+            $tsDibuat       = strtotime((string) $row['waktu_dibuat']) ?: time();
+            $batasBayarTs   = $tsDibuat + self::UNPAID_TIMEOUT_SECONDS;
+            $isUnpaidActive = $row['status_pembayaran'] === 'BELUM_DIBAYAR' && $row['status_pesanan'] === 'MENUNGGU';
+            $sisaDetikBayar = $isUnpaidActive ? max(0, $batasBayarTs - time()) : 0;
+
             $tsMulai  = strtotime((string) ($row['waktu_diperbarui'] ?? $row['waktu_dibuat']));
             $elapsed  = max(0, time() - $tsMulai);
             $durasi   = sprintf('%02d:%02d', intdiv($elapsed, 60), $elapsed % 60);
@@ -634,7 +767,11 @@ class PesananService
                 'status_bar'        => $statusBar,
                 'status_pesanan'    => (string) $row['status_pesanan'],
                 'dikirim_barista'   => $row['status_pembayaran'] === 'LUNAS' && $row['status_pesanan'] !== 'DIBATALKAN',
-                'waktu'             => date('d M · H.i', strtotime((string) $row['waktu_dibuat'])) . ' WIB',
+                'waktu'             => date('d M · H.i', $tsDibuat) . ' WIB',
+                'waktu_dibuat_ts'   => $tsDibuat,
+                'batas_bayar_ts'    => $batasBayarTs,
+                'batas_bayar_wib'   => date('H.i', $batasBayarTs) . ' WIB',
+                'sisa_detik_bayar'  => $sisaDetikBayar,
                 'waktu_bayar'       => $pay ? date('d M Y · H.i', strtotime((string) $waktuRef)) . ' WIB' : null,
                 'durasi'            => $durasi,
                 'total'             => $total,

@@ -28,6 +28,9 @@ class MenuController extends BaseController
     {
         $search   = trim((string) $this->request->getGet('q'));
         $kategori = strtoupper((string) ($this->request->getGet('kategori') ?? 'SEMUA'));
+        $pageRaw  = $this->request->getGet('page');
+        $page     = max(1, (int) ($pageRaw ?? 1));
+        $editId   = (int) ($this->request->getGet('edit') ?? 0);
 
         if (DbHelper::isReady()) {
             $stokService   = new StokService();
@@ -39,7 +42,7 @@ class MenuController extends BaseController
             $daftarBahan   = (new BahanBakuModel())->orderBy('nama', 'ASC')->findAll();
             $stokStatusMap = $stokService->getStatusKetersediaanMenuMap();
 
-            $menus = array_map(static function (array $m) use ($stokStatusMap): array {
+            $allFilteredMenus = array_map(static function (array $m) use ($stokStatusMap): array {
                 $mid      = (int) $m['menu_id'];
                 $stokInfo = $stokStatusMap[$mid] ?? ['tersedia' => true, 'bahan_kurang' => [], 'estimasi_porsi' => null];
                 return [
@@ -56,10 +59,22 @@ class MenuController extends BaseController
                 ];
             }, $rows);
 
+            if ($pageRaw === null && $editId > 0) {
+                foreach ($allFilteredMenus as $idx => $item) {
+                    if ($item['id'] === $editId) {
+                        $page = intdiv($idx, 10) + 1;
+                        break;
+                    }
+                }
+            }
+
+            $paginated = UiHelper::paginateArray($allFilteredMenus, $page, 10);
+
             return view('owner/menu', [
                 'title'         => 'Katalog Menu & Resep — Owner Pojok UKM',
                 'activeNav'     => 'menu',
-                'menus'         => $menus,
+                'menus'         => $paginated['items'],
+                'pagination'    => $paginated['pagination'],
                 'totalAllMenus' => $totalAllMenus,
                 'resepByMenu'   => $resepByMenu,
                 'daftarBahan'   => $daftarBahan,
@@ -71,7 +86,7 @@ class MenuController extends BaseController
         MockDataService::initSession();
         $allMenus = MockDataService::getMenus();
 
-        $menus = array_filter($allMenus, static function ($m) use ($search, $kategori) {
+        $filteredMenus = array_values(array_filter($allMenus, static function ($m) use ($search, $kategori) {
             if ($kategori !== 'SEMUA' && $m['kategori'] !== $kategori) {
                 return false;
             }
@@ -79,12 +94,24 @@ class MenuController extends BaseController
                 return false;
             }
             return true;
-        });
+        }));
+
+        if ($pageRaw === null && $editId > 0) {
+            foreach ($filteredMenus as $idx => $item) {
+                if ((int) ($item['id'] ?? 0) === $editId) {
+                    $page = intdiv($idx, 10) + 1;
+                    break;
+                }
+            }
+        }
+
+        $paginated = UiHelper::paginateArray($filteredMenus, $page, 10);
 
         return view('owner/menu', [
             'title'         => 'Katalog Menu — Owner Pojok UKM',
             'activeNav'     => 'menu',
-            'menus'         => array_values($menus),
+            'menus'         => $paginated['items'],
+            'pagination'    => $paginated['pagination'],
             'totalAllMenus' => count($allMenus),
             'resepByMenu'   => [],
             'daftarBahan'   => [],
@@ -453,7 +480,7 @@ class MenuController extends BaseController
     public function tambahResep(int $menuId)
     {
         if (! DbHelper::isReady()) {
-            return redirect()->back()->with('error', 'Manajemen resep membutuhkan koneksi PostgreSQL aktif.');
+            return redirect()->back()->with('error', 'Manajemen resep saat ini belum tersedia.');
         }
 
         $bahanId = (int) $this->request->getPost('bahan_baku_id');
@@ -507,7 +534,7 @@ class MenuController extends BaseController
     public function updateResep(int $menuId, int $resepId)
     {
         if (! DbHelper::isReady()) {
-            return redirect()->back()->with('error', 'Manajemen resep membutuhkan koneksi PostgreSQL aktif.');
+            return redirect()->back()->with('error', 'Manajemen resep saat ini belum tersedia.');
         }
 
         $jumlah = (float) $this->request->getPost('jumlah_dibutuhkan');
@@ -545,7 +572,7 @@ class MenuController extends BaseController
     public function hapusResep(int $menuId, int $resepId)
     {
         if (! DbHelper::isReady()) {
-            return redirect()->back()->with('error', 'Manajemen resep membutuhkan koneksi PostgreSQL aktif.');
+            return redirect()->back()->with('error', 'Manajemen resep saat ini belum tersedia.');
         }
 
         $resepModel = new ResepMenuModel();

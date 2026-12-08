@@ -126,6 +126,9 @@ $tokoBuka       = (bool) ($jamOperasional['buka'] ?? true);
         <button type="submit" id="btn-submit-bayar" class="btn btn-primary btn-block" <?= ! $tokoBuka ? 'disabled' : '' ?>>
             <?= $tokoBuka ? 'Bayar Rp ' . number_format($totalRp, 0, ',', '.') : 'Toko Sedang Tutup · Buka ' . esc($jamOperasional['jam_buka_label']) ?>
         </button>
+        <div style="font-size:12px; color:var(--text-muted); text-align:center; margin-top:8px;">
+            Batas waktu pembayaran <strong>15 menit</strong> sejak pesanan dibuat. Pesanan belum dibayar akan dibatalkan otomatis.
+        </div>
     </form>
 
     <script>

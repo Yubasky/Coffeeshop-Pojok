@@ -45,10 +45,10 @@ class PenggunaModel extends Model
         }
 
         if ($search !== null && trim($search) !== '') {
-            $keyword = '%' . trim($search) . '%';
+            $keyword = trim($search);
             $builder->groupStart()
-                ->where('nama ILIKE', $keyword)
-                ->orWhere('username ILIKE', $keyword)
+                ->like('nama', $keyword, 'both', null, true)
+                ->orLike('username', $keyword, 'both', null, true)
                 ->groupEnd();
         }
 

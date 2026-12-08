@@ -30,18 +30,21 @@ class LaporanController extends BaseController
                 'tanggal'    => date('Y-m-d'),
                 'bulan'      => date('Y-m'),
                 'alertBahan' => $alertBahan,
+                'ownerNama'  => (string) (session()->get('user')['nama'] ?? 'Owner'),
                 'summary'    => [
-                    'total_penjualan'       => 0,
-                    'jumlah_transaksi'      => 0,
-                    'rata_rata'             => 0,
-                    'total_qris'            => 0,
-                    'total_tunai'           => 0,
-                    'qris_persen'           => 0,
-                    'tunai_persen'          => 0,
-                    'batal_sudah_bayar'     => 0,
-                    'nominal_batal_bayar'   => 0,
-                    'batal_belum_bayar'     => 0,
-                    'menu_terlaris_utama'   => '-',
+                    'total_penjualan'        => 0,
+                    'jumlah_transaksi'       => 0,
+                    'jumlah_transaksi_qris'  => 0,
+                    'jumlah_transaksi_tunai' => 0,
+                    'rata_rata'              => 0,
+                    'total_qris'             => 0,
+                    'total_tunai'            => 0,
+                    'qris_persen'            => 0,
+                    'tunai_persen'           => 0,
+                    'batal_sudah_bayar'      => 0,
+                    'nominal_batal_bayar'    => 0,
+                    'batal_belum_bayar'      => 0,
+                    'menu_terlaris_utama'    => '-',
                 ],
                 'hourlyBuckets' => ['08–11' => 0, '11–14' => 0, '14–18' => 0, '18–22' => 0],
                 'rekapShifts'   => [],
@@ -84,24 +87,28 @@ class LaporanController extends BaseController
                 ->findAll();
         }
 
-        $totalPenjualan   = 0;
-        $jumlahTransaksi  = 0;
-        $totalQris        = 0;
-        $totalTunai       = 0;
-        $batalSudahBayar  = 0;
-        $nominalBatal     = 0;
-        $batalBelumBayar  = 0;
-        $shiftIds         = [];
+        $totalPenjualan        = 0;
+        $jumlahTransaksi       = 0;
+        $jumlahTransaksiQris   = 0;
+        $jumlahTransaksiTunai  = 0;
+        $totalQris             = 0;
+        $totalTunai            = 0;
+        $batalSudahBayar       = 0;
+        $nominalBatal          = 0;
+        $batalBelumBayar       = 0;
+        $shiftIds              = [];
 
         foreach ($rekapShifts as $rs) {
-            $shiftIds[]       = (int) $rs['shift_id'];
-            $totalPenjualan  += (int) ($rs['total_penjualan'] ?? 0);
-            $jumlahTransaksi += (int) ($rs['jumlah_transaksi_lunas'] ?? 0);
-            $totalQris       += (int) ($rs['total_qris'] ?? 0);
-            $totalTunai      += (int) ($rs['total_tunai'] ?? 0);
-            $batalSudahBayar += (int) ($rs['jumlah_dibatalkan_sudah_bayar'] ?? 0);
-            $nominalBatal    += (int) ($rs['nominal_dibatalkan_sudah_bayar'] ?? 0);
-            $batalBelumBayar += (int) ($rs['jumlah_dibatalkan_belum_bayar'] ?? 0);
+            $shiftIds[]            = (int) $rs['shift_id'];
+            $totalPenjualan       += (int) ($rs['total_penjualan'] ?? 0);
+            $jumlahTransaksi      += (int) ($rs['jumlah_transaksi_lunas'] ?? 0);
+            $jumlahTransaksiQris  += (int) ($rs['jumlah_transaksi_qris'] ?? 0);
+            $jumlahTransaksiTunai += (int) ($rs['jumlah_transaksi_tunai'] ?? 0);
+            $totalQris            += (int) ($rs['total_qris'] ?? 0);
+            $totalTunai           += (int) ($rs['total_tunai'] ?? 0);
+            $batalSudahBayar      += (int) ($rs['jumlah_dibatalkan_sudah_bayar'] ?? 0);
+            $nominalBatal         += (int) ($rs['nominal_dibatalkan_sudah_bayar'] ?? 0);
+            $batalBelumBayar      += (int) ($rs['jumlah_dibatalkan_belum_bayar'] ?? 0);
         }
 
         $rataRata    = $jumlahTransaksi > 0 ? (int) round($totalPenjualan / $jumlahTransaksi) : 0;
@@ -164,18 +171,21 @@ class LaporanController extends BaseController
             'tanggal'       => $tanggalParam,
             'bulan'         => $bulanParam,
             'alertBahan'    => $alertBahan,
+            'ownerNama'     => (string) (session()->get('user')['nama'] ?? 'Owner'),
             'summary'       => [
-                'total_penjualan'     => $totalPenjualan,
-                'jumlah_transaksi'    => $jumlahTransaksi,
-                'rata_rata'           => $rataRata,
-                'total_qris'          => $totalQris,
-                'total_tunai'         => $totalTunai,
-                'qris_persen'         => $qrisPersen,
-                'tunai_persen'        => $tunaiPersen,
-                'batal_sudah_bayar'   => $batalSudahBayar,
-                'nominal_batal_bayar' => $nominalBatal,
-                'batal_belum_bayar'   => $batalBelumBayar,
-                'menu_terlaris_utama' => $topMenus[0]['nama'] ?? '-',
+                'total_penjualan'        => $totalPenjualan,
+                'jumlah_transaksi'       => $jumlahTransaksi,
+                'jumlah_transaksi_qris'  => $jumlahTransaksiQris,
+                'jumlah_transaksi_tunai' => $jumlahTransaksiTunai,
+                'rata_rata'              => $rataRata,
+                'total_qris'             => $totalQris,
+                'total_tunai'            => $totalTunai,
+                'qris_persen'            => $qrisPersen,
+                'tunai_persen'           => $tunaiPersen,
+                'batal_sudah_bayar'      => $batalSudahBayar,
+                'nominal_batal_bayar'    => $nominalBatal,
+                'batal_belum_bayar'      => $batalBelumBayar,
+                'menu_terlaris_utama'    => $topMenus[0]['nama'] ?? '-',
             ],
             'hourlyBuckets' => $hourlyBuckets,
             'rekapShifts'   => $rekapShifts,

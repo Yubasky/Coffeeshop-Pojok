@@ -5,10 +5,13 @@ namespace App\Controllers\Owner;
 use App\Controllers\BaseController;
 use App\Services\DbHelper;
 use App\Services\MockDataService;
+use App\Services\UiHelper;
 use Config\Database;
 
 class AuditController extends BaseController
 {
+    private const PER_PAGE = 10;
+
     public function index()
     {
         $tab       = (string) ($this->request->getGet('tab') ?? 'aktivitas');
@@ -18,6 +21,7 @@ class AuditController extends BaseController
         $jenisAksi = strtoupper(trim((string) ($this->request->getGet('aksi') ?? 'SEMUA')));
         $dari      = $this->normalizeDate((string) ($this->request->getGet('dari') ?? ''));
         $sampai    = $this->normalizeDate((string) ($this->request->getGet('sampai') ?? ''));
+        $page      = max(1, (int) ($this->request->getGet('page') ?? 1));
 
         if ($dari !== '' && $sampai !== '' && $dari > $sampai) {
             [$dari, $sampai] = [$sampai, $dari];
@@ -29,6 +33,7 @@ class AuditController extends BaseController
         $logs           = [];
         $riwayatPesanan = [];
         $riwayatStok    = [];
+        $pagination     = UiHelper::buildPaginationMeta(0, $page, self::PER_PAGE);
 
         if (DbHelper::isReady()) {
             $db = Database::connect();
@@ -48,23 +53,26 @@ class AuditController extends BaseController
                     $builder->where('la.waktu_dibuat <=', $endBound);
                 }
 
+                $total      = (int) $builder->countAllResults(false);
+                $pagination = UiHelper::buildPaginationMeta($total, $page, self::PER_PAGE);
+
                 $rows = $builder
                     ->orderBy('la.waktu_dibuat', 'DESC')
                     ->orderBy('la.log_aktivitas_id', 'DESC')
-                    ->limit(200)
+                    ->limit($pagination['perPage'], $pagination['offset'])
                     ->get()
                     ->getResultArray();
 
                 foreach ($rows as $r) {
                     $pelaku = $r['nama_pengguna']
                         ? ($r['nama_pengguna'] . ' / ' . ($r['peran_pengguna'] ?? '-'))
-                        : 'Sistem / Guest';
+                        : 'Sistem';
 
                     $logs[] = [
                         'waktu'      => date('d M Y · H.i', strtotime((string) $r['waktu_dibuat'])) . ' WIB',
                         'pelaku'     => $pelaku,
                         'jenis_aksi' => $r['jenis_aksi'],
-                        'entitas'    => trim(($r['entitas'] ?? '-') . ($r['entitas_id'] ? ' #' . $r['entitas_id'] : '')),
+                        'entitas'    => $this->formatEntitasLabel($r['entitas'] ?? null, $r['entitas_id'] ?? null),
                         'keterangan' => $r['keterangan'] ?? ($r['detail_json'] ?? '-'),
                     ];
                 }
@@ -81,10 +89,13 @@ class AuditController extends BaseController
                     $builder->where('rp.waktu_dibuat <=', $endBound);
                 }
 
+                $total      = (int) $builder->countAllResults(false);
+                $pagination = UiHelper::buildPaginationMeta($total, $page, self::PER_PAGE);
+
                 $rpRows = $builder
                     ->orderBy('rp.waktu_dibuat', 'DESC')
                     ->orderBy('rp.riwayat_pesanan_id', 'DESC')
-                    ->limit(200)
+                    ->limit($pagination['perPage'], $pagination['offset'])
                     ->get()
                     ->getResultArray();
 
@@ -111,10 +122,13 @@ class AuditController extends BaseController
                     $builder->where('rs.waktu_dibuat <=', $endBound);
                 }
 
+                $total      = (int) $builder->countAllResults(false);
+                $pagination = UiHelper::buildPaginationMeta($total, $page, self::PER_PAGE);
+
                 $rsRows = $builder
                     ->orderBy('rs.waktu_dibuat', 'DESC')
                     ->orderBy('rs.riwayat_stok_id', 'DESC')
-                    ->limit(200)
+                    ->limit($pagination['perPage'], $pagination['offset'])
                     ->get()
                     ->getResultArray();
 
@@ -133,18 +147,36 @@ class AuditController extends BaseController
             }
         } else {
             MockDataService::initSession();
-            foreach (MockDataService::getAudit() as $a) {
-                $akt = strtoupper((string) ($a['aktivitas'] ?? ''));
-                if ($jenisAksi !== 'SEMUA' && ! str_contains($akt, str_replace('_', ' ', $jenisAksi)) && ! str_contains($akt, $jenisAksi)) {
-                    continue;
+            if ($tab === 'aktivitas') {
+                $allLogs = [];
+                foreach (MockDataService::getAudit() as $a) {
+                    $akt = strtoupper((string) ($a['aktivitas'] ?? ''));
+                    if ($jenisAksi !== 'SEMUA' && ! str_contains($akt, str_replace('_', ' ', $jenisAksi)) && ! str_contains($akt, $jenisAksi)) {
+                        continue;
+                    }
+                    $allLogs[] = [
+                        'waktu'      => $a['waktu'],
+                        'pelaku'     => $a['pelaku'],
+                        'jenis_aksi' => $a['aktivitas'],
+                        'entitas'    => '-',
+                        'keterangan' => $a['objek'],
+                    ];
                 }
-                $logs[] = [
-                    'waktu'      => $a['waktu'],
-                    'pelaku'     => $a['pelaku'],
-                    'jenis_aksi' => $a['aktivitas'],
-                    'entitas'    => '-',
-                    'keterangan' => $a['objek'],
-                ];
+                $paginated  = UiHelper::paginateArray($allLogs, $page, self::PER_PAGE);
+                $logs       = $paginated['items'];
+                $pagination = $paginated['pagination'];
+            } elseif ($tab === 'stok') {
+                $allStok = array_map(static fn(array $m): array => [
+                    'waktu'      => $m['waktu'],
+                    'bahan'      => '-',
+                    'jenis'      => $m['sumber'],
+                    'perubahan'  => $m['keterangan'],
+                    'pelaku'     => $m['pelaku'],
+                    'keterangan' => $m['keterangan'],
+                ], MockDataService::getMutasi());
+                $paginated   = UiHelper::paginateArray($allStok, $page, self::PER_PAGE);
+                $riwayatStok = $paginated['items'];
+                $pagination  = $paginated['pagination'];
             }
         }
 
@@ -155,11 +187,34 @@ class AuditController extends BaseController
             'logs'           => $logs,
             'riwayatPesanan' => $riwayatPesanan,
             'riwayatStok'    => $riwayatStok,
+            'pagination'     => $pagination,
             'jenisAksi'      => $jenisAksi,
             'dari'           => $dari,
             'sampai'         => $sampai,
-            'usingDb'        => DbHelper::isReady(),
         ]);
+    }
+
+    private function formatEntitasLabel(?string $entitas, mixed $entitasId): string
+    {
+        $raw = strtolower(trim((string) $entitas));
+        if ($raw === '') {
+            return '-';
+        }
+
+        $labelMap = [
+            'pengguna'        => 'Akun',
+            'pesanan'         => 'Pesanan',
+            'menu'            => 'Menu',
+            'resep_menu'      => 'Resep Menu',
+            'bahan_baku'      => 'Bahan Baku',
+            'shift'           => 'Shift',
+            'pembayaran'      => 'Pembayaran',
+            'riwayat_stok'    => 'Mutasi Stok',
+            'riwayat_pesanan' => 'Riwayat Pesanan',
+        ];
+        $label = $labelMap[$raw] ?? ucwords(str_replace('_', ' ', $raw));
+
+        return ! empty($entitasId) ? ($label . ' #' . $entitasId) : $label;
     }
 
     private function normalizeDate(string $value): string

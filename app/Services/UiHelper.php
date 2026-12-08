@@ -336,5 +336,47 @@ class UiHelper
 
         return ['key' => $key] + $methods[$key];
     }
+
+    /**
+     * Susun metadata pagination yang konsisten untuk list 10 data per halaman.
+     *
+     * @return array{page: int, perPage: int, total: int, totalPages: int, offset: int, from: int, to: int}
+     */
+    public static function buildPaginationMeta(int $total, int $page, int $perPage = 10): array
+    {
+        $perPage    = max(1, $perPage);
+        $total      = max(0, $total);
+        $totalPages = max(1, (int) ceil($total / $perPage));
+        $page       = max(1, min($page, $totalPages));
+        $offset     = ($page - 1) * $perPage;
+        $from       = $total > 0 ? ($offset + 1) : 0;
+        $to         = $total > 0 ? min($total, $offset + $perPage) : 0;
+
+        return [
+            'page'       => $page,
+            'perPage'    => $perPage,
+            'total'      => $total,
+            'totalPages' => $totalPages,
+            'offset'     => $offset,
+            'from'       => $from,
+            'to'         => $to,
+        ];
+    }
+
+    /**
+     * Potong array data sesuai halaman dan kembalikan items + metadata pagination.
+     *
+     * @return array{items: array<int, mixed>, pagination: array{page: int, perPage: int, total: int, totalPages: int, offset: int, from: int, to: int}}
+     */
+    public static function paginateArray(array $items, int $page, int $perPage = 10): array
+    {
+        $values = array_values($items);
+        $meta   = self::buildPaginationMeta(count($values), $page, $perPage);
+
+        return [
+            'items'      => array_slice($values, $meta['offset'], $meta['perPage']),
+            'pagination' => $meta,
+        ];
+    }
 }
 

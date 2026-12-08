@@ -4,48 +4,9 @@
 <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px; margin-bottom:16px;">
     <div>
         <h1 style="font-size:26px; font-weight:800; margin:0;">Katalog Menu &amp; Resep Bahan</h1>
-        <p style="font-size:13px; color:var(--text-muted); margin:2px 0 0;">Kelola katalog menu, gambar menu (tersimpan di database), dan takaran bahan baku per porsi pada tabel <code>resep_menu</code> (FR-14, FR-15, FR-23).</p>
+        <p style="font-size:13px; color:var(--text-muted); margin:2px 0 0;">Kelola daftar menu, foto produk, harga, dan takaran bahan baku per porsi.</p>
     </div>
-    <button type="button" class="btn btn-primary btn-sm" onclick="document.getElementById('form-tambah-menu').style.display='block'">+ Tambah Menu Baru</button>
-</div>
-
-<!-- Form Tambah Menu -->
-<div id="form-tambah-menu" class="card" style="display:none; margin-bottom:16px;">
-    <h3 style="margin:0 0 12px; font-size:16px; font-weight:800;">Tambah Menu Baru</h3>
-    <form action="<?= site_url('owner/menu/tambah') ?>" method="post" enctype="multipart/form-data" style="display:grid; grid-template-columns:repeat(auto-fit, minmax(190px, 1fr)); gap:12px; align-items:end;">
-        <?= csrf_field() ?>
-        <div>
-            <label class="form-label">Nama Menu</label>
-            <input type="text" name="nama" class="input" placeholder="Contoh: Kopi Susu Gading" required>
-        </div>
-        <div>
-            <label class="form-label">Kategori</label>
-            <select name="kategori" class="input">
-                <option value="KOPI">Kopi</option>
-                <option value="NON_KOPI">Non-Kopi</option>
-            </select>
-        </div>
-        <div>
-            <label class="form-label">Harga (Rp)</label>
-            <input type="number" name="harga" class="input" placeholder="18000" min="1000" required>
-        </div>
-        <div>
-            <label class="form-label">Deskripsi Singkat</label>
-            <input type="text" name="deskripsi" class="input" placeholder="Opsional: penjelasan racikan menu">
-        </div>
-        <div>
-            <label class="form-label">Gambar Menu (Opsional)</label>
-            <div style="display:flex; align-items:center; gap:10px;">
-                <img id="preview-tambah-menu" src="" alt="Preview" style="display:none; width:44px; height:44px; border-radius:8px; object-fit:cover; border:1px solid var(--border); flex:0 0 auto;">
-                <input type="file" name="gambar" class="input" accept="image/jpeg,image/png,image/webp,image/gif" style="padding:7px 10px;" onchange="previewMenuImage(this, 'preview-tambah-menu')">
-            </div>
-            <div style="font-size:11.5px; color:var(--text-muted); margin-top:4px;">JPG, PNG, WEBP, GIF · Maks 5 MB · Tersimpan di database</div>
-        </div>
-        <div style="display:flex; gap:6px;">
-            <button type="submit" class="btn btn-primary">Simpan</button>
-            <button type="button" class="btn" onclick="document.getElementById('form-tambah-menu').style.display='none'">Batal</button>
-        </div>
-    </form>
+    <button type="button" class="btn btn-primary btn-sm" onclick="openAddMenuModal()">+ Tambah Menu Baru</button>
 </div>
 
 <!-- Filter & Search -->
@@ -107,7 +68,7 @@ $bahanPayload = array_map(static function (array $b): array {
             <tr>
                 <th>Nama Menu</th>
                 <th>Kategori</th>
-                <th>Komposisi Resep (<code>resep_menu</code>)</th>
+                <th>Komposisi Resep</th>
                 <th>Harga</th>
                 <th>Status</th>
                 <th style="text-align:center; width:72px;">Aksi</th>
@@ -189,6 +150,88 @@ $bahanPayload = array_map(static function (array $b): array {
     </table>
 </div>
 
+<?= view('partials/pagination', [
+    'pagination' => $pagination ?? null,
+    'basePath'   => 'owner/menu',
+    'query'      => [
+        'kategori' => $kategori !== 'SEMUA' ? $kategori : '',
+        'q'        => $search,
+    ],
+]) ?>
+
+<!-- Modal Minimalis Tambah Menu Baru -->
+<div id="menu-add-modal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="modal-add-menu-title" onclick="if (event.target === this) closeAddMenuModal()">
+    <div class="modal-dialog modal-dialog-minimal">
+        <div class="modal-header" style="padding-bottom:12px;">
+            <div class="modal-title-row" style="margin-bottom:0;">
+                <div>
+                    <h2 id="modal-add-menu-title" style="margin:0; font-size:18px; font-weight:800;">Tambah Menu Baru</h2>
+                    <div style="font-size:12.5px; color:var(--text-muted); margin-top:2px;">Lengkapi detail singkat untuk menambahkan menu ke katalog.</div>
+                </div>
+                <button type="button" class="modal-close" aria-label="Tutup modal" onclick="closeAddMenuModal()">&times;</button>
+            </div>
+        </div>
+
+        <div class="modal-body">
+            <form id="form-tambah-menu" action="<?= site_url('owner/menu/tambah') ?>" method="post" enctype="multipart/form-data" class="minimal-form-grid">
+                <?= csrf_field() ?>
+
+                <div>
+                    <label class="form-label" for="add-menu-nama">Nama Menu</label>
+                    <input type="text" id="add-menu-nama" name="nama" class="input" placeholder="Mis. Kopi Susu Gading" required>
+                </div>
+
+                <div class="minimal-form-row-2">
+                    <div>
+                        <label class="form-label" for="add-menu-kategori">Kategori</label>
+                        <select id="add-menu-kategori" name="kategori" class="input">
+                            <option value="KOPI">Kopi</option>
+                            <option value="NON_KOPI">Non-Kopi</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="form-label" for="add-menu-harga">Harga (Rp)</label>
+                        <input type="number" id="add-menu-harga" name="harga" class="input" placeholder="18000" min="1000" step="500" required>
+                    </div>
+                </div>
+
+                <div>
+                    <label class="form-label" for="add-menu-deskripsi">Deskripsi Singkat <span style="font-weight:400;">(Opsional)</span></label>
+                    <textarea id="add-menu-deskripsi" name="deskripsi" class="input" rows="2" placeholder="Penjelasan singkat rasa atau racikan menu" style="resize:vertical;"></textarea>
+                </div>
+
+                <div>
+                    <label class="form-label" for="add-menu-gambar">Foto Menu <span style="font-weight:400;">(Opsional)</span></label>
+                    <div class="minimal-upload-box">
+                        <div class="minimal-upload-thumb" id="add-menu-thumb">
+                            <svg id="add-menu-thumb-placeholder" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                <rect x="3" y="3" width="18" height="18" rx="3"/>
+                                <circle cx="8.5" cy="8.5" r="1.5"/>
+                                <path d="m21 15-5-5L5 21"/>
+                            </svg>
+                            <img id="preview-tambah-menu" src="" alt="Preview" style="display:none;">
+                        </div>
+                        <div class="minimal-upload-meta">
+                            <div id="add-menu-filename" class="minimal-upload-filename">Belum ada foto dipilih</div>
+                            <div class="minimal-upload-hint">JPG, PNG, WEBP, GIF · Maks. 5 MB</div>
+                        </div>
+                        <div class="minimal-upload-actions">
+                            <input type="file" id="add-menu-gambar" name="gambar" accept="image/jpeg,image/png,image/webp,image/gif" hidden onchange="handleAddMenuImage(this)">
+                            <button type="button" class="btn btn-sm" onclick="document.getElementById('add-menu-gambar').click()">Pilih Foto</button>
+                            <button type="button" id="add-menu-clear-img" class="btn btn-sm btn-danger-soft" style="display:none;" onclick="clearAddMenuImage()" aria-label="Hapus foto">&times;</button>
+                        </div>
+                    </div>
+                </div>
+            </form>
+        </div>
+
+        <div class="modal-footer" style="justify-content:flex-end;">
+            <button type="button" class="btn" onclick="closeAddMenuModal()">Batal</button>
+            <button type="submit" form="form-tambah-menu" class="btn btn-primary">Simpan Menu</button>
+        </div>
+    </div>
+</div>
+
 <!-- Modal Edit Menu & Komposisi Resep -->
 <div id="menu-edit-modal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="modal-menu-title" onclick="if (event.target === this) closeEditMenuModal()">
     <div class="modal-dialog">
@@ -228,11 +271,12 @@ $bahanPayload = array_map(static function (array $b): array {
                         <input type="text" id="edit-menu-deskripsi" name="deskripsi" class="input" placeholder="Opsional: penjelasan racikan">
                     </div>
                     <div style="grid-column:1 / -1;">
-                        <label class="form-label" for="edit-menu-gambar">Gambar Menu (Tersimpan di database)</label>
+                        <label class="form-label" for="edit-menu-gambar">Foto Menu</label>
                         <div style="display:flex; align-items:center; gap:12px; flex-wrap:wrap;">
                             <img id="preview-edit-menu-modal" src="" alt="Preview Menu" style="display:none; width:56px; height:56px; border-radius:10px; object-fit:cover; border:1px solid var(--border); flex:0 0 auto;">
                             <input type="file" id="edit-menu-gambar" name="gambar" class="input" accept="image/jpeg,image/png,image/webp,image/gif" style="flex:1; min-width:220px; padding:7px 10px;" onchange="previewMenuImage(this, 'preview-edit-menu-modal')">
                         </div>
+                        <div style="font-size:11.5px; color:var(--text-muted); margin-top:4px;">JPG, PNG, WEBP, GIF · Maks. 5 MB</div>
                         <label id="edit-menu-hapus-gambar-wrap" style="display:none; align-items:center; gap:6px; font-size:12.5px; color:var(--red-text); margin-top:8px; cursor:pointer;">
                             <input type="checkbox" id="edit-menu-hapus-gambar" name="hapus_gambar" value="1">
                             Hapus gambar saat ini
@@ -279,6 +323,60 @@ function escHtml(str) {
 
 function csrfInputHtml() {
     return '<input type="hidden" name="' + escHtml(CSRF_NAME) + '" value="' + escHtml(CSRF_HASH) + '">';
+}
+
+function openAddMenuModal() {
+    const modal = document.getElementById('menu-add-modal');
+    if (!modal) return;
+    modal.classList.add('open');
+    document.body.style.overflow = 'hidden';
+    setTimeout(function () {
+        document.getElementById('add-menu-nama')?.focus();
+    }, 40);
+}
+
+function closeAddMenuModal() {
+    const modal = document.getElementById('menu-add-modal');
+    if (!modal) return;
+    modal.classList.remove('open');
+    document.body.style.overflow = '';
+}
+
+function handleAddMenuImage(input) {
+    const file = input.files && input.files[0];
+    const preview = document.getElementById('preview-tambah-menu');
+    const placeholder = document.getElementById('add-menu-thumb-placeholder');
+    const filenameEl = document.getElementById('add-menu-filename');
+    const clearBtn = document.getElementById('add-menu-clear-img');
+    if (!file) {
+        clearAddMenuImage();
+        return;
+    }
+    filenameEl.textContent = file.name;
+    clearBtn.style.display = 'inline-flex';
+    const reader = new FileReader();
+    reader.onload = function (e) {
+        preview.src = e.target.result;
+        preview.style.display = 'block';
+        if (placeholder) placeholder.style.display = 'none';
+    };
+    reader.readAsDataURL(file);
+}
+
+function clearAddMenuImage() {
+    const input = document.getElementById('add-menu-gambar');
+    const preview = document.getElementById('preview-tambah-menu');
+    const placeholder = document.getElementById('add-menu-thumb-placeholder');
+    const filenameEl = document.getElementById('add-menu-filename');
+    const clearBtn = document.getElementById('add-menu-clear-img');
+    if (input) input.value = '';
+    if (preview) {
+        preview.src = '';
+        preview.style.display = 'none';
+    }
+    if (placeholder) placeholder.style.display = 'block';
+    if (filenameEl) filenameEl.textContent = 'Belum ada foto dipilih';
+    if (clearBtn) clearBtn.style.display = 'none';
 }
 
 function previewMenuImage(input, previewId) {
@@ -353,7 +451,7 @@ function switchEditModalTab(tab) {
 function renderModalResepTab(menu) {
     const container = document.getElementById('modal-resep-content');
     if (!DAFTAR_BAHAN_DATA || DAFTAR_BAHAN_DATA.length === 0) {
-        container.innerHTML = '<div class="alert alert-amber" style="margin:0;">Pengaturan komposisi resep (<code>resep_menu</code>) hanya tersedia saat koneksi PostgreSQL &amp; data bahan baku aktif.</div>';
+        container.innerHTML = '<div class="alert alert-amber" style="margin:0;">Data bahan baku belum tersedia. Tambahkan bahan baku terlebih dahulu untuk mengatur komposisi resep.</div>';
         return;
     }
 
@@ -405,6 +503,7 @@ function confirmDeleteMenu() {
 
 document.addEventListener('keydown', function (e) {
     if (e.key === 'Escape') {
+        closeAddMenuModal();
         closeEditMenuModal();
     }
 });

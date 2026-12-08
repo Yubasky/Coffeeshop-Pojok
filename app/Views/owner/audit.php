@@ -33,18 +33,15 @@ $hariIni   = date('Y-m-d');
 $tujuhHari = date('Y-m-d', strtotime('-6 days'));
 $tigaPuluh = date('Y-m-d', strtotime('-29 days'));
 $hasDate   = ($dari !== '' || $sampai !== '');
-$rowCount  = $tab === 'pesanan' ? count($riwayatPesanan) : ($tab === 'stok' ? count($riwayatStok) : count($logs));
+$rowCount  = (int) ($pagination['total'] ?? ($tab === 'pesanan' ? count($riwayatPesanan) : ($tab === 'stok' ? count($riwayatStok) : count($logs))));
 ?>
 <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px; margin-bottom:14px;">
     <div>
         <h1 style="font-size:26px; font-weight:800; margin:0;">Audit Log &amp; Riwayat Sistem</h1>
         <p style="font-size:13px; color:var(--text-muted); margin:2px 0 0;">
-            Penelusuran lengkap <code>log_aktivitas</code>, <code>riwayat_pesanan</code>, dan <code>riwayat_stok</code> berdasarkan rentang tanggal.
+            Penelusuran lengkap aktivitas sistem, riwayat pesanan, dan mutasi stok berdasarkan rentang tanggal.
         </p>
     </div>
-    <span class="badge <?= ! empty($usingDb) ? 'badge-green' : 'badge-amber' ?>">
-        ● <?= ! empty($usingDb) ? 'PostgreSQL Aktif' : 'Mode Mock Session' ?>
-    </span>
 </div>
 
 <div class="pill-group" style="margin-bottom:12px;">
@@ -90,7 +87,7 @@ $rowCount  = $tab === 'pesanan' ? count($riwayatPesanan) : ($tab === 'stok' ? co
                 s/d
                 <strong><?= $sampai !== '' ? esc(date('d M Y', strtotime($sampai))) : 'Sekarang' ?></strong>
             <?php else: ?>
-                Menampilkan rekam jejak terbaru dari semua tanggal (maks. 200 entri).
+                Menampilkan rekam jejak terbaru dari semua tanggal.
             <?php endif; ?>
         </span>
         <span><strong><?= $rowCount ?></strong> data ditemukan</span>
@@ -128,7 +125,7 @@ $rowCount  = $tab === 'pesanan' ? count($riwayatPesanan) : ($tab === 'stok' ? co
                     <?php foreach ($logs as $log): ?>
                         <?php
                         $aksiStr  = strtoupper((string) ($log['jenis_aksi'] ?? ''));
-                        $aksiTone = str_contains($aksiStr, 'DITOLAK') || str_contains($aksiStr, 'KRITIS') || str_contains($aksiStr, 'BATAL')
+                        $aksiTone = str_contains($aksiStr, 'DITOLAK') || str_contains($aksiStr, 'KRITIS') || str_contains($aksiStr, 'BATAL') || str_contains($aksiStr, 'KEDALUWARSA')
                             ? 'badge-red'
                             : (str_contains($aksiStr, 'BAYAR') || str_contains($aksiStr, 'SELESAI') ? 'badge-green'
                             : (str_contains($aksiStr, 'STOK') || str_contains($aksiStr, 'RESEP') ? 'badge-amber' : 'badge-gray'));
@@ -220,4 +217,15 @@ $rowCount  = $tab === 'pesanan' ? count($riwayatPesanan) : ($tab === 'stok' ? co
         </table>
     </div>
 <?php endif; ?>
+
+<?= view('partials/pagination', [
+    'pagination' => $pagination ?? null,
+    'basePath'   => 'owner/audit',
+    'query'      => [
+        'tab'    => $tab,
+        'aksi'   => ($tab === 'aktivitas' && $jenisAksi !== 'SEMUA') ? $jenisAksi : '',
+        'dari'   => $dari,
+        'sampai' => $sampai,
+    ],
+]) ?>
 <?= $this->endSection() ?>

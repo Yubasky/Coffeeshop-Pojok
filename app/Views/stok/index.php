@@ -19,10 +19,17 @@
 
 <?php
 $mode          = $mode ?? 'awal';
-$alertList     = array_values(array_filter($bahan, static fn($b) => in_array($b['status'] ?? '', ['Habis', 'Kritis', 'Menipis'], true)));
-$habisCount    = count(array_filter($alertList, static fn($b) => ($b['status'] ?? '') === 'Habis'));
-$kritisCount   = count(array_filter($alertList, static fn($b) => ($b['status'] ?? '') === 'Kritis'));
-$menipisCount  = count(array_filter($alertList, static fn($b) => ($b['status'] ?? '') === 'Menipis'));
+$totalBahan    = (int) ($totalBahan ?? count($bahan));
+$alertCounts   = $alertCounts ?? [
+    'total'   => count(array_filter($bahan, static fn($b) => in_array($b['status'] ?? '', ['Habis', 'Kritis', 'Menipis'], true))),
+    'habis'   => count(array_filter($bahan, static fn($b) => ($b['status'] ?? '') === 'Habis')),
+    'kritis'  => count(array_filter($bahan, static fn($b) => ($b['status'] ?? '') === 'Kritis')),
+    'menipis' => count(array_filter($bahan, static fn($b) => ($b['status'] ?? '') === 'Menipis')),
+];
+$alertTotal    = (int) ($alertCounts['total'] ?? 0);
+$habisCount    = (int) ($alertCounts['habis'] ?? 0);
+$kritisCount   = (int) ($alertCounts['kritis'] ?? 0);
+$menipisCount  = (int) ($alertCounts['menipis'] ?? 0);
 
 $fmtAngka = static function (float $val): string {
     return rtrim(rtrim(number_format($val, 2, ',', '.'), '0'), ',');
@@ -55,13 +62,11 @@ foreach ($bahan as $b) {
         <h1 style="font-size:26px; font-weight:800; margin:0;">
             <?= $isOwner ? 'Stok Bahan Baku (Pantauan Owner)' : 'Kontrol Stok Lapangan (Petugas Shift)' ?>
         </h1>
-        <p style="font-size:13px; color:var(--text-muted); margin:4px 0 0; max-width:740px;">
-            <?php if ($isOwner): ?>
-                Stok berkurang <strong>otomatis sesuai resep</strong> setiap pesanan kopi lunas &amp; dibuat. Jika stok bahan tidak cukup untuk 1 porsi resep, menu terkait otomatis berubah menjadi <strong>Nonaktif (Sedang Tidak Tersedia)</strong> dan aktif kembali setelah di-restock.
-            <?php else: ?>
+        <?php if (! $isOwner): ?>
+            <p style="font-size:13px; color:var(--text-muted); margin:4px 0 0; max-width:740px;">
                 Pemakaian bahan baku berjalan <strong>otomatis dari resep</strong> saat transaksi — petugas tidak perlu mengurangi stok manual tiap membuat kopi. Gunakan 3 menu di bawah sesuai momen operasional shift.
-            <?php endif; ?>
-        </p>
+            </p>
+        <?php endif; ?>
     </div>
     <div style="display:flex; gap:8px; flex-wrap:wrap;">
         <?php if ($isOwner): ?>
@@ -108,7 +113,7 @@ foreach ($bahan as $b) {
     <!-- 3 Momen Kontrol Stok Lapangan (Petugas Shift Double-Job) -->
     <div class="pill-group" style="margin-bottom:10px;">
         <a href="<?= site_url('stok?mode=awal') ?>" class="pill <?= $mode === 'awal' ? 'active' : '' ?>">1. Cek Awal Shift</a>
-        <a href="<?= site_url('stok?mode=darurat') ?>" class="pill <?= $mode === 'darurat' ? 'active' : '' ?>">2. Darurat Jam Ramai<?= count($alertList) > 0 ? ' (' . count($alertList) . ')' : '' ?></a>
+        <a href="<?= site_url('stok?mode=darurat') ?>" class="pill <?= $mode === 'darurat' ? 'active' : '' ?>">2. Darurat Jam Ramai<?= $alertTotal > 0 ? ' (' . $alertTotal . ')' : '' ?></a>
         <a href="<?= site_url('stok?mode=tutup') ?>" class="pill <?= $mode === 'tutup' ? 'active' : '' ?>">3. Stock Opname Tutup Shift</a>
     </div>
 
@@ -155,19 +160,22 @@ foreach ($bahan as $b) {
 
 <div style="display:flex; gap:12px; align-items:center; flex-wrap:wrap; margin-bottom:14px;">
     <div class="pill-group">
-        <a href="<?= site_url('stok?tab=daftar&mode=' . urlencode($mode)) ?>" class="pill <?= $tab === 'daftar' ? 'active' : '' ?>">Daftar Stok (<?= count($bahan) ?>)</a>
-        <a href="<?= site_url('stok?tab=mutasi&mode=' . urlencode($mode)) ?>" class="pill <?= $tab === 'mutasi' ? 'active' : '' ?>">Riwayat Mutasi</a>
+        <a href="<?= site_url('stok?tab=daftar' . (! $isOwner ? '&mode=' . urlencode($mode) : '')) ?>" class="pill <?= $tab === 'daftar' ? 'active' : '' ?>">Daftar Stok (<?= $totalBahan ?>)</a>
+        <a href="<?= site_url('stok?tab=mutasi' . (! $isOwner ? '&mode=' . urlencode($mode) : '')) ?>" class="pill <?= $tab === 'mutasi' ? 'active' : '' ?>">Riwayat Mutasi</a>
     </div>
     <form action="<?= site_url('stok') ?>" method="get" style="flex:1; min-width:220px;">
-        <input type="hidden" name="mode" value="<?= esc($mode) ?>">
+        <input type="hidden" name="tab" value="<?= esc($tab) ?>">
+        <?php if (! $isOwner): ?>
+            <input type="hidden" name="mode" value="<?= esc($mode) ?>">
+        <?php endif; ?>
         <div class="input-search-wrap">
             <span class="input-search-icon"><?= \App\Services\UiHelper::iconSvg('search') ?></span>
-            <input type="text" name="q" class="input" placeholder="Cari nama bahan baku…" value="<?= esc($search) ?>">
+            <input type="text" name="q" class="input" placeholder="<?= $tab === 'mutasi' ? 'Cari riwayat mutasi bahan…' : 'Cari nama bahan baku…' ?>" value="<?= esc($search) ?>">
         </div>
     </form>
 </div>
 
-<?php if (! empty($alertList)): ?>
+<?php if ($alertTotal > 0): ?>
     <div class="alert alert-amber" style="display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap;">
         <span>
             ⚠ Perhatian stok:
@@ -181,7 +189,7 @@ foreach ($bahan as $b) {
 <?php endif; ?>
 
 <?php if ($tab === 'daftar'): ?>
-    <div class="table-wrap" style="margin-bottom:16px;">
+    <div class="table-wrap">
         <table>
             <thead>
                 <?php if (! $isOwner && $mode === 'tutup'): ?>
@@ -190,7 +198,6 @@ foreach ($bahan as $b) {
                         <th>Stok Sistem</th>
                         <th>Status</th>
                         <th>Input Stok Fisik Aktual (Opname Tutup Shift)</th>
-                        <th style="width:120px;">Detail</th>
                     </tr>
                 <?php else: ?>
                     <tr>
@@ -198,14 +205,14 @@ foreach ($bahan as $b) {
                         <th>Stok Terkini</th>
                         <th>Status</th>
                         <th>Digunakan di Menu (Resep)</th>
-                        <th style="width:230px;">Aksi</th>
+                        <th style="width:185px;">Aksi</th>
                     </tr>
                 <?php endif; ?>
             </thead>
             <tbody>
                 <?php if (empty($bahan)): ?>
                     <tr>
-                        <td colspan="5" style="text-align:center; color:var(--text-muted); padding:26px;">
+                        <td colspan="<?= (! $isOwner && $mode === 'tutup') ? 4 : 5 ?>" style="text-align:center; color:var(--text-muted); padding:26px;">
                             Tidak ada bahan baku yang cocok dengan pencarian Anda.
                         </td>
                     </tr>
@@ -239,9 +246,6 @@ foreach ($bahan as $b) {
                                         <button type="submit" class="btn btn-sm btn-primary">Simpan Opname</button>
                                     </form>
                                 </td>
-                                <td>
-                                    <button type="button" class="btn btn-sm" onclick="openStokDetailModal(<?= $bid ?>, 'info')">Lihat Detail</button>
-                                </td>
                             </tr>
                         <?php else: ?>
                             <tr>
@@ -268,8 +272,6 @@ foreach ($bahan as $b) {
                                 </td>
                                 <td>
                                     <div style="display:flex; gap:6px; flex-wrap:wrap; align-items:center;">
-                                        <button type="button" class="btn btn-sm" onclick="openStokDetailModal(<?= $bid ?>, 'info')">Lihat Detail</button>
-
                                         <?php if ($isOwner): ?>
                                             <button type="button" class="btn btn-sm <?= $b['status'] === 'Aman' ? 'btn-primary' : 'btn-accent' ?>" onclick="openStokDetailModal(<?= $bid ?>, 'mutasi')">
                                                 + Restock / Koreksi
@@ -299,25 +301,34 @@ foreach ($bahan as $b) {
             </tbody>
         </table>
     </div>
+<?php else: ?>
+    <div class="card">
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
+            <h3 style="font-size:15px; font-weight:800; margin:0;">Riwayat Mutasi Stok (Otomatis &amp; Manual)</h3>
+        </div>
+        <?php if (empty($mutasi)): ?>
+            <div style="font-size:13px; color:var(--text-muted); padding:10px 0;">Belum ada riwayat mutasi stok yang cocok.</div>
+        <?php else: ?>
+            <?php foreach ($mutasi as $m): ?>
+                <div style="font-size:13px; color:var(--text-muted); padding:8px 0; border-bottom:1px solid var(--border);">
+                    <?= esc($m['waktu']) ?> · <strong style="color:var(--text);"><?= esc($m['keterangan']) ?></strong> · <?= esc($m['sumber']) ?> · <?= esc($m['pelaku']) ?>
+                </div>
+            <?php endforeach; ?>
+        <?php endif; ?>
+    </div>
 <?php endif; ?>
 
-<div class="card">
-    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
-        <h3 style="font-size:15px; font-weight:800; margin:0;">Riwayat Mutasi Stok Terbaru (Otomatis &amp; Manual)</h3>
-        <a href="<?= site_url('stok/riwayat') ?>" style="font-size:13px; font-weight:600; color:var(--accent);">Lihat Semua Mutasi →</a>
-    </div>
-    <?php if (empty($mutasi)): ?>
-        <div style="font-size:13px; color:var(--text-muted);">Belum ada riwayat mutasi stok.</div>
-    <?php else: ?>
-        <?php foreach ($mutasi as $m): ?>
-            <div style="font-size:13px; color:var(--text-muted); padding:6px 0; border-bottom:1px solid var(--border);">
-                <?= esc($m['waktu']) ?> · <strong style="color:var(--text);"><?= esc($m['keterangan']) ?></strong> · <?= esc($m['sumber']) ?> · <?= esc($m['pelaku']) ?>
-            </div>
-        <?php endforeach; ?>
-    <?php endif; ?>
-</div>
+<?= view('partials/pagination', [
+    'pagination' => $pagination ?? null,
+    'basePath'   => 'stok',
+    'query'      => [
+        'tab'  => $tab !== 'daftar' ? $tab : '',
+        'mode' => (! $isOwner && $mode !== 'awal') ? $mode : '',
+        'q'    => $search,
+    ],
+]) ?>
 
-<!-- Modal Lihat Detail Bahan Baku -->
+<!-- Modal Kelola Bahan Baku -->
 <div id="stok-detail-modal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="modal-stok-title" onclick="if (event.target === this) closeStokDetailModal()">
     <div class="modal-dialog" style="max-width:680px;">
         <div class="modal-header">

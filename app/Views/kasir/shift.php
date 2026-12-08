@@ -1,6 +1,6 @@
 <?= $this->extend('layouts/staff') ?>
 
-<?php $this->setData(['staffTab' => 'pos', 'staffSubtitle' => 'Petugas Shift · Manajemen & Rekap Shift (FR-19)']); ?>
+<?php $this->setData(['staffTab' => 'pos', 'staffSubtitle' => 'Petugas Shift · Manajemen & Rekap Shift']); ?>
 
 <?= $this->section('topbarActions') ?>
 <a href="<?= site_url('kasir/pos') ?>" class="btn btn-sm">← POS Kasir</a>

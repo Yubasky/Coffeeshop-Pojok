@@ -8,6 +8,7 @@ use App\Models\PenggunaModel;
 use App\Models\RingkasanShiftModel;
 use App\Services\DbHelper;
 use App\Services\MockDataService;
+use App\Services\UiHelper;
 
 class PenggunaController extends BaseController
 {
@@ -15,55 +16,59 @@ class PenggunaController extends BaseController
     {
         $search = trim((string) $this->request->getGet('q'));
         $role   = (string) ($this->request->getGet('role') ?? 'Semua');
-        $tab    = (string) ($this->request->getGet('tab') ?? 'staf');
+        $tabRaw = (string) ($this->request->getGet('tab') ?? 'staf');
+        $tab    = $tabRaw === 'shift' ? 'shift' : 'staf';
+        $page   = max(1, (int) ($this->request->getGet('page') ?? 1));
 
         if (DbHelper::isReady()) {
-            $staffRows = (new PenggunaModel())->getStaff($search, $role);
-            $staff     = array_map(static function (array $s): array {
-                return [
-                    'id'       => (int) $s['pengguna_id'],
-                    'nama'     => $s['nama'],
-                    'username' => $s['username'],
-                    'role'     => ucfirst(strtolower($s['peran'])),
-                    'peran'    => $s['peran'],
-                    'shift'    => $s['peran'],
-                    'aktif'    => true,
-                ];
-            }, $staffRows);
+            $staff        = [];
+            $riwayatShift = [];
 
-            $shiftRows    = (new RingkasanShiftModel())->orderBy('shift_id', 'DESC')->findAll(20);
-            $riwayatShift = array_map(static function (array $rs): array {
-                $jamBuka  = $rs['waktu_buka'] ? date('H.i', strtotime((string) $rs['waktu_buka'])) : '-';
-                $jamTutup = $rs['waktu_tutup'] ? date('H.i', strtotime((string) $rs['waktu_tutup'])) : 'Aktif';
-                return [
-                    'tanggal'      => date('d M Y', strtotime((string) $rs['tanggal'])),
-                    'staf'         => ($rs['nama_kasir_pembuka'] ?? '-') . ' / ' . ucfirst(strtolower((string) $rs['jenis_shift'])),
-                    'masuk_keluar' => $jamBuka . '–' . $jamTutup,
-                    'jam_toko'     => ($rs['status'] ?? '') === 'AKTIF' ? '● Aktif' : '✓ Tertutup',
-                    'opname_tutup' => 'Rp ' . number_format((int) ($rs['total_penjualan'] ?? 0), 0, ',', '.')
-                        . ' (' . (int) ($rs['jumlah_transaksi_lunas'] ?? 0) . ' trx)',
-                ];
-            }, $shiftRows);
+            if ($tab === 'shift') {
+                $shiftModel = new RingkasanShiftModel();
+                $totalShift = (int) $shiftModel->countAllResults();
+                $pagination = UiHelper::buildPaginationMeta($totalShift, $page, 10);
+                $shiftRows  = (new RingkasanShiftModel())
+                    ->orderBy('shift_id', 'DESC')
+                    ->findAll($pagination['perPage'], $pagination['offset']);
 
-            $auditRows = (new LogAktivitasModel())->getTerbaru(20);
-            $audit     = array_map(static function (array $a): array {
-                $pelaku = $a['nama_pengguna']
-                    ? ($a['nama_pengguna'] . ' / ' . ($a['peran_pengguna'] ?? '-'))
-                    : 'Sistem / Guest';
-                return [
-                    'waktu'     => date('d M · H.i', strtotime((string) $a['waktu_dibuat'])),
-                    'pelaku'    => $pelaku,
-                    'aktivitas' => $a['jenis_aksi'],
-                    'objek'     => $a['keterangan'] ?? ($a['entitas'] ?? '-'),
-                ];
-            }, $auditRows);
+                $riwayatShift = array_map(static function (array $rs): array {
+                    $jamBuka  = $rs['waktu_buka'] ? date('H.i', strtotime((string) $rs['waktu_buka'])) : '-';
+                    $jamTutup = $rs['waktu_tutup'] ? date('H.i', strtotime((string) $rs['waktu_tutup'])) : 'Aktif';
+                    return [
+                        'tanggal'      => date('d M Y', strtotime((string) $rs['tanggal'])),
+                        'staf'         => ($rs['nama_kasir_pembuka'] ?? '-') . ' / ' . ucfirst(strtolower((string) $rs['jenis_shift'])),
+                        'masuk_keluar' => $jamBuka . '–' . $jamTutup,
+                        'jam_toko'     => ($rs['status'] ?? '') === 'AKTIF' ? '● Aktif' : '✓ Tertutup',
+                        'opname_tutup' => 'Rp ' . number_format((int) ($rs['total_penjualan'] ?? 0), 0, ',', '.')
+                            . ' (' . (int) ($rs['jumlah_transaksi_lunas'] ?? 0) . ' trx)',
+                    ];
+                }, $shiftRows);
+            } else {
+                $staffRows = (new PenggunaModel())->getStaff($search, $role);
+                $allStaff  = array_map(static function (array $s): array {
+                    return [
+                        'id'       => (int) $s['pengguna_id'],
+                        'nama'     => $s['nama'],
+                        'username' => $s['username'],
+                        'role'     => ucfirst(strtolower($s['peran'])),
+                        'peran'    => $s['peran'],
+                        'shift'    => $s['peran'],
+                        'aktif'    => true,
+                    ];
+                }, $staffRows);
+
+                $paginated  = UiHelper::paginateArray($allStaff, $page, 10);
+                $staff      = $paginated['items'];
+                $pagination = $paginated['pagination'];
+            }
 
             return view('owner/pengguna', [
-                'title'        => 'Staf & Riwayat — Owner Pojok UKM',
+                'title'        => 'Staf & Riwayat Shift — Owner Pojok UKM',
                 'activeNav'    => 'pengguna',
                 'staff'        => $staff,
                 'riwayatShift' => $riwayatShift,
-                'audit'        => $audit,
+                'pagination'   => $pagination,
                 'search'       => $search,
                 'role'         => $role,
                 'tab'          => $tab,
@@ -72,22 +77,33 @@ class PenggunaController extends BaseController
 
         MockDataService::initSession();
 
-        $staff = array_filter(MockDataService::getStaff(), static function ($s) use ($search, $role) {
-            if ($role !== 'Semua' && strcasecmp($s['role'], $role) !== 0) {
-                return false;
-            }
-            if ($search !== '' && stripos($s['nama'] . ' ' . $s['username'], $search) === false) {
-                return false;
-            }
-            return true;
-        });
+        if ($tab === 'shift') {
+            $paginated    = UiHelper::paginateArray(MockDataService::getRiwayatShift(), $page, 10);
+            $staff        = [];
+            $riwayatShift = $paginated['items'];
+            $pagination   = $paginated['pagination'];
+        } else {
+            $filteredStaff = array_values(array_filter(MockDataService::getStaff(), static function ($s) use ($search, $role) {
+                if ($role !== 'Semua' && strcasecmp($s['role'], $role) !== 0) {
+                    return false;
+                }
+                if ($search !== '' && stripos($s['nama'] . ' ' . $s['username'], $search) === false) {
+                    return false;
+                }
+                return true;
+            }));
+            $paginated    = UiHelper::paginateArray($filteredStaff, $page, 10);
+            $staff        = $paginated['items'];
+            $riwayatShift = [];
+            $pagination   = $paginated['pagination'];
+        }
 
         return view('owner/pengguna', [
-            'title'        => 'Staf & Riwayat — Owner Pojok UKM',
+            'title'        => 'Staf & Riwayat Shift — Owner Pojok UKM',
             'activeNav'    => 'pengguna',
-            'staff'        => array_values($staff),
-            'riwayatShift' => MockDataService::getRiwayatShift(),
-            'audit'        => MockDataService::getAudit(),
+            'staff'        => $staff,
+            'riwayatShift' => $riwayatShift,
+            'pagination'   => $pagination,
             'search'       => $search,
             'role'         => $role,
             'tab'          => $tab,
@@ -155,7 +171,7 @@ class PenggunaController extends BaseController
     public function update(int $id)
     {
         if (! DbHelper::isReady()) {
-            return redirect()->back()->with('error', 'Edit akun staf membutuhkan koneksi PostgreSQL aktif.');
+            return redirect()->back()->with('error', 'Edit akun staf saat ini belum tersedia.');
         }
 
         $nama     = trim((string) $this->request->getPost('nama'));

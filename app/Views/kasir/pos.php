@@ -81,6 +81,16 @@ $this->setData([
                                 <?php if ($isBatal): ?>
                                     <span class="badge badge-red">Dibatalkan</span>
                                 <?php else: ?>
+                                    <?php if ($o['status_bayar'] !== 'Lunas'): ?>
+                                        <?php
+                                        $sisaDetik = max(0, (int) ($o['sisa_detik_bayar'] ?? 0));
+                                        $mm        = str_pad((string) intdiv($sisaDetik, 60), 2, '0', STR_PAD_LEFT);
+                                        $ss        = str_pad((string) ($sisaDetik % 60), 2, '0', STR_PAD_LEFT);
+                                        ?>
+                                        <span class="badge <?= $sisaDetik <= 180 ? 'badge-red' : 'badge-orange' ?> js-pos-countdown" data-sisa-detik="<?= $sisaDetik ?>" style="font-variant-numeric:tabular-nums;">
+                                            Sisa <?= $mm ?>:<?= $ss ?>
+                                        </span>
+                                    <?php endif; ?>
                                     <span class="badge <?= $o['status_bayar'] === 'Lunas' ? 'badge-green' : 'badge-amber' ?>">
                                         <?= esc($o['status_bayar']) ?>
                                     </span>
@@ -181,7 +191,7 @@ $this->setData([
                 <?= $tokoBuka ? 'Buat &amp; Bayar Pesanan' : 'Toko Tutup · Buka ' . esc($jamOperasional['jam_buka_label']) ?>
             </button>
             <div style="font-size:12px; color:var(--text-muted); margin-top:8px;">
-                Sekali bayar → stok resep dipotong atomik &amp; otomatis masuk Antrean Seduh.
+                Sekali bayar → stok resep berkurang otomatis &amp; pesanan masuk Antrean Seduh.
             </div>
         </form>
     </div>
@@ -254,6 +264,27 @@ function renderPosCart() {
 }
 
 renderPosCart();
+
+(function () {
+    const els = document.querySelectorAll('.js-pos-countdown');
+    if (!els.length) return;
+    const states = Array.from(els).map(el => ({
+        el,
+        remaining: parseInt(el.getAttribute('data-sisa-detik') || '0', 10)
+    }));
+    setInterval(() => {
+        states.forEach(s => {
+            if (s.remaining > 0) s.remaining--;
+            const m = String(Math.floor(s.remaining / 60)).padStart(2, '0');
+            const sec = String(s.remaining % 60).padStart(2, '0');
+            s.el.textContent = 'Sisa ' + m + ':' + sec;
+            if (s.remaining <= 180) {
+                s.el.classList.remove('badge-orange');
+                s.el.classList.add('badge-red');
+            }
+        });
+    }, 1000);
+})();
 
 // Polling antrean baru ≤ 5 detik hanya ketika form POS sedang kosong/tidak diketik
 setInterval(() => {

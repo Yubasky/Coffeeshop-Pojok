@@ -148,22 +148,28 @@ class PosController extends BaseController
         $nextId = count($orders) + 1;
         $kode   = 'ORD-' . date('Ymd') . '-' . str_pad((string) $nextId, 4, '0', STR_PAD_LEFT);
 
-        $newOrder = [
-            'id'              => $nextId,
-            'kode'            => $kode,
-            'nomor_pendek'    => '#' . str_pad((string) $nextId, 4, '0', STR_PAD_LEFT),
-            'pelanggan'       => $pelanggan,
-            'kanal'           => 'Offline',
-            'layanan'         => $layanan,
-            'status_bayar'    => 'Belum Dibayar',
-            'metode'          => 'Tunai',
-            'status_bar'      => 'Menunggu',
-            'dikirim_barista' => false,
-            'waktu'           => date('H.i') . ' WIB',
-            'durasi'          => '00:00',
-            'total'           => $total,
-            'catatan'         => $catatan,
-            'items'           => $items,
+        $createdTs = time();
+        $batasTs   = $createdTs + PesananService::UNPAID_TIMEOUT_SECONDS;
+        $newOrder  = [
+            'id'               => $nextId,
+            'kode'             => $kode,
+            'nomor_pendek'     => '#' . str_pad((string) $nextId, 4, '0', STR_PAD_LEFT),
+            'pelanggan'        => $pelanggan,
+            'kanal'            => 'Offline',
+            'layanan'          => $layanan,
+            'status_bayar'     => 'Belum Dibayar',
+            'metode'           => 'Tunai',
+            'status_bar'       => 'Menunggu',
+            'dikirim_barista'  => false,
+            'waktu'            => date('H.i', $createdTs) . ' WIB',
+            'waktu_dibuat_ts'  => $createdTs,
+            'batas_bayar_ts'   => $batasTs,
+            'batas_bayar_wib'  => date('H.i', $batasTs) . ' WIB',
+            'sisa_detik_bayar' => PesananService::UNPAID_TIMEOUT_SECONDS,
+            'durasi'           => '00:00',
+            'total'            => $total,
+            'catatan'          => $catatan,
+            'items'            => $items,
         ];
 
         array_unshift($orders, $newOrder);
