@@ -10,6 +10,7 @@ use App\Services\MockDataService;
 use App\Services\NavStatsService;
 use App\Services\PesananService;
 use App\Services\StokService;
+use App\Services\UiHelper;
 use Throwable;
 
 class PosController extends BaseController
@@ -19,12 +20,17 @@ class PosController extends BaseController
         $kanalFilter  = (string) ($this->request->getGet('kanal') ?? 'Semua');
         $statusFilter = (string) ($this->request->getGet('status') ?? 'Semua');
         $search       = trim((string) $this->request->getGet('q'));
+        $tanggalRaw   = trim((string) ($this->request->getGet('tanggal') ?? ''));
+        $tanggal      = (preg_match('/^\d{4}-\d{2}-\d{2}$/', $tanggalRaw) === 1) ? $tanggalRaw : '';
+        $page         = max(1, (int) ($this->request->getGet('page') ?? 1));
+        $perPage      = 5;
 
         if (DbHelper::isReady()) {
             $stokService = new StokService();
             $stokService->sinkronkanKetersediaanMenu(null, null, false);
             $shift    = NavStatsService::getActiveShiftSummary();
-            $pesanan  = (new PesananService())->getDaftarPesananKasir($kanalFilter, $statusFilter, $search);
+            $pesanan  = (new PesananService())->getDaftarPesananKasir($kanalFilter, $statusFilter, $search, $tanggal);
+            $paged    = UiHelper::paginateArray($pesanan['orders'], $page, $perPage);
             $menuRows = (new MenuModel())->filterMenus(true, 'SEMUA', '');
             $stokMap  = $stokService->getStatusKetersediaanMenuMap();
             $menus    = [];
@@ -46,13 +52,16 @@ class PosController extends BaseController
             return view('kasir/pos', [
                 'title'        => 'POS & Antrean Kasir — Pojok UKM Tanjung Gading',
                 'shift'        => $shift,
-                'orders'       => $pesanan['orders'],
+                'orders'       => $paged['items'],
+                'pagination'   => $paged['pagination'],
                 'totalOrders'  => $pesanan['totalOrders'],
+                'todayOrders'  => $pesanan['todayOrders'],
                 'onlineCount'  => $pesanan['onlineCount'],
                 'offlineCount' => $pesanan['offlineCount'],
                 'kanalFilter'  => $kanalFilter,
                 'statusFilter' => $statusFilter,
                 'search'       => $search,
+                'tanggal'      => $tanggal,
                 'menus'        => $menus,
             ]);
         }
@@ -63,7 +72,7 @@ class PosController extends BaseController
         $onlineCount  = count(array_filter($allOrders, static fn($o) => $o['kanal'] === 'Online'));
         $offlineCount = count(array_filter($allOrders, static fn($o) => $o['kanal'] === 'Offline'));
 
-        $orders = array_filter($allOrders, static function ($o) use ($kanalFilter, $statusFilter, $search) {
+        $orders = array_values(array_filter($allOrders, static function ($o) use ($kanalFilter, $statusFilter, $search) {
             if ($kanalFilter !== 'Semua' && $o['kanal'] !== $kanalFilter) {
                 return false;
             }
@@ -77,21 +86,25 @@ class PosController extends BaseController
                 }
             }
             return true;
-        });
+        }));
 
+        $paged = UiHelper::paginateArray($orders, $page, $perPage);
         $shift = MockDataService::getShift();
         $menus = array_values(array_filter(MockDataService::getMenus(), static fn($m) => $m['aktif']));
 
         return view('kasir/pos', [
             'title'        => 'POS & Antrean Kasir — Pojok UKM Tanjung Gading',
             'shift'        => $shift,
-            'orders'       => array_values($orders),
+            'orders'       => $paged['items'],
+            'pagination'   => $paged['pagination'],
             'totalOrders'  => count($allOrders),
+            'todayOrders'  => count($allOrders),
             'onlineCount'  => $onlineCount,
             'offlineCount' => $offlineCount,
             'kanalFilter'  => $kanalFilter,
             'statusFilter' => $statusFilter,
             'search'       => $search,
+            'tanggal'      => $tanggal,
             'menus'        => $menus,
         ]);
     }

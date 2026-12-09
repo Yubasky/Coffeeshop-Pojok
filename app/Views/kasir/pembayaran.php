@@ -8,7 +8,8 @@ $this->setData([
 ]);
 $isBatal        = ($order['status_bar'] ?? '') === 'Dibatalkan';
 $isLunas        = ($order['status_bayar'] ?? '') === 'Lunas';
-$canEditItem    = ! $isLunas && ! $isBatal && ($order['status_bar'] ?? '') === 'Menunggu';
+$isOnlineOrder  = ($order['kanal'] ?? '') === 'Online' || strtoupper((string) ($order['dipesan_oleh'] ?? '')) === 'MANDIRI';
+$canEditItem    = ! $isOnlineOrder && ! $isLunas && ! $isBatal && ($order['status_bar'] ?? '') === 'Menunggu';
 $canCancel      = ($order['status_bar'] ?? '') === 'Menunggu';
 $defaultMetode  = strtoupper((string) ($order['metode'] ?? 'QRIS')) === 'TUNAI' ? 'TUNAI' : 'QRIS';
 ?>
@@ -77,6 +78,10 @@ $defaultMetode  = strtoupper((string) ($order['metode'] ?? 'QRIS')) === 'TUNAI' 
                 </select>
                 <button type="submit" class="btn btn-sm">Tambah Item</button>
             </form>
+        <?php elseif ($isOnlineOrder && ! $isLunas && ! $isBatal): ?>
+            <div style="font-size:12px; color:var(--text-muted); background:var(--surface-muted); padding:8px 10px; border-radius:8px; margin:8px 0 10px;">
+                Pesanan <strong>Online (Mandiri)</strong> dibuat oleh pelanggan — daftar item terkunci dan tidak dapat diubah oleh kasir.
+            </div>
         <?php endif; ?>
 
         <?php if (! empty($order['catatan'])): ?>
@@ -122,10 +127,20 @@ $defaultMetode  = strtoupper((string) ($order['metode'] ?? 'QRIS')) === 'TUNAI' 
                 <?= csrf_field() ?>
                 <input type="hidden" name="metode" id="pay-metode" value="<?= esc($defaultMetode) ?>">
 
-                <div class="pill-group" style="margin-bottom:14px;">
-                    <button type="button" class="pill pay-pill <?= $defaultMetode === 'QRIS' ? 'active' : '' ?>" onclick="setPayMetode(this, 'QRIS')">QRIS · verifikasi</button>
-                    <button type="button" class="pill pay-pill <?= $defaultMetode === 'TUNAI' ? 'active' : '' ?>" onclick="setPayMetode(this, 'TUNAI')">Tunai</button>
-                </div>
+                <?php if ($isOnlineOrder): ?>
+                    <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; background:var(--surface-muted); padding:10px 12px; border-radius:10px; margin-bottom:12px;">
+                        <div>
+                            <div style="font-size:11.5px; color:var(--text-muted);">Metode pilihan pelanggan (Online)</div>
+                            <div style="font-weight:800; font-size:14px;"><?= $defaultMetode === 'TUNAI' ? 'Tunai di Kasir' : 'QRIS Statis' ?></div>
+                        </div>
+                        <span class="badge badge-orange">Tinggal Konfirmasi</span>
+                    </div>
+                <?php else: ?>
+                    <div class="pill-group" style="margin-bottom:14px;">
+                        <button type="button" class="pill pay-pill <?= $defaultMetode === 'QRIS' ? 'active' : '' ?>" onclick="setPayMetode(this, 'QRIS')">QRIS Statis</button>
+                        <button type="button" class="pill pay-pill <?= $defaultMetode === 'TUNAI' ? 'active' : '' ?>" onclick="setPayMetode(this, 'TUNAI')">Tunai</button>
+                    </div>
+                <?php endif; ?>
 
                 <div id="box-qris" class="card" style="background:var(--surface-muted); box-shadow:none; margin-bottom:12px; display:<?= $defaultMetode === 'QRIS' ? 'block' : 'none' ?>;">
                     <div style="font-weight:700; margin-bottom:4px;">Verifikasi QRIS Statis</div>

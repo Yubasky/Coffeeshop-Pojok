@@ -84,6 +84,11 @@ class PembayaranController extends BaseController
                 return redirect()->back()->with('error', 'Tidak ada shift AKTIF. Buka shift terlebih dahulu sebelum menerima pembayaran.');
             }
 
+            $existingOrder = (new PesananService())->getPesananById($id);
+            if ($existingOrder && (($existingOrder['kanal'] ?? '') === 'Online' || strtoupper((string) ($existingOrder['dipesan_oleh'] ?? '')) === 'MANDIRI')) {
+                $metode = strtoupper((string) ($existingOrder['metode'] ?? 'QRIS')) === 'TUNAI' ? 'TUNAI' : 'QRIS';
+            }
+
             $user         = session()->get('user');
             $kasirId      = (int) ($user['id'] ?? 0);
             $uangRaw      = $this->request->getPost('uang_diterima');

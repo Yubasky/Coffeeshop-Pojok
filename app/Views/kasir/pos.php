@@ -37,27 +37,71 @@ $this->setData([
 <div class="split-grid">
     <!-- Kolom Kiri: Antrean Masuk -->
     <div>
-        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:4px;">
+        <?php
+        $tanggal     = (string) ($tanggal ?? '');
+        $todayIso    = date('Y-m-d');
+        $todayOrders = (int) ($todayOrders ?? 0);
+        $pagination  = $pagination ?? ['page' => 1, 'perPage' => 5, 'total' => count($orders), 'totalPages' => 1, 'from' => 1, 'to' => count($orders)];
+        $buildPosUrl = static function (array $overrides = []) use ($kanalFilter, $statusFilter, $search, $tanggal): string {
+            $params = array_merge([
+                'kanal'   => $kanalFilter,
+                'status'  => $statusFilter,
+                'q'       => $search,
+                'tanggal' => $tanggal,
+                'page'    => 1,
+            ], $overrides);
+            $q = [];
+            foreach ($params as $k => $v) {
+                if ($v === '' || $v === null) {
+                    continue;
+                }
+                if ($k === 'page' && (int) $v <= 1) {
+                    continue;
+                }
+                $q[$k] = $v;
+            }
+            return site_url('kasir/pos') . (! empty($q) ? '?' . http_build_query($q) : '');
+        };
+        ?>
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:4px;">
             <h1 style="font-size:24px; font-weight:800; margin:0;">Antrean masuk</h1>
-            <span class="badge badge-gray"><?= esc($totalOrders) ?> pesanan</span>
+            <div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap;">
+                <span class="badge badge-orange">Hari ini: <?= $todayOrders ?> pesanan</span>
+                <span class="badge badge-gray">Filter: <?= esc($pagination['total']) ?> pesanan</span>
+            </div>
         </div>
-        <p style="color:var(--text-muted); margin:0 0 14px;">Pesanan lunas otomatis masuk ke tab <strong>Antrean Seduh</strong>.</p>
+        <p style="color:var(--text-muted); margin:0 0 12px;">Menampilkan maks. 5 pesanan per halaman agar ringkas. Gunakan filter tanggal atau tombol Berikutnya untuk melihat seluruh antrean.</p>
+
+        <!-- Filter Tanggal Antrean -->
+        <form action="<?= site_url('kasir/pos') ?>" method="get" style="display:flex; gap:6px; align-items:center; flex-wrap:wrap; margin-bottom:10px;">
+            <input type="hidden" name="kanal" value="<?= esc($kanalFilter) ?>">
+            <input type="hidden" name="status" value="<?= esc($statusFilter) ?>">
+            <input type="hidden" name="q" value="<?= esc($search) ?>">
+            <input type="date" name="tanggal" class="input" value="<?= esc($tanggal) ?>" max="<?= esc($todayIso) ?>" style="width:155px; padding:6px 10px; font-size:13px;" onchange="this.form.submit()" aria-label="Filter tanggal pesanan">
+            <a href="<?= esc($buildPosUrl(['tanggal' => $todayIso, 'page' => 1])) ?>" class="btn btn-sm <?= $tanggal === $todayIso ? 'btn-accent' : '' ?>">Hari Ini (<?= $todayOrders ?>)</a>
+            <?php if ($tanggal !== ''): ?>
+                <a href="<?= esc($buildPosUrl(['tanggal' => '', 'page' => 1])) ?>" class="btn btn-sm">Semua Tanggal</a>
+            <?php endif; ?>
+        </form>
 
         <div class="pill-group" style="margin-bottom:8px;">
-            <a href="<?= site_url('kasir/pos?kanal=Semua&status=' . urlencode($statusFilter) . '&q=' . urlencode($search)) ?>" class="pill <?= $kanalFilter === 'Semua' ? 'active' : '' ?>">Semua</a>
-            <a href="<?= site_url('kasir/pos?kanal=Online&status=' . urlencode($statusFilter) . '&q=' . urlencode($search)) ?>" class="pill <?= $kanalFilter === 'Online' ? 'active' : '' ?>">Online · <?= esc($onlineCount) ?></a>
-            <a href="<?= site_url('kasir/pos?kanal=Offline&status=' . urlencode($statusFilter) . '&q=' . urlencode($search)) ?>" class="pill <?= $kanalFilter === 'Offline' ? 'active' : '' ?>">Offline · <?= esc($offlineCount) ?></a>
+            <a href="<?= esc($buildPosUrl(['kanal' => 'Semua', 'page' => 1])) ?>" class="pill <?= $kanalFilter === 'Semua' ? 'active' : '' ?>">Semua</a>
+            <a href="<?= esc($buildPosUrl(['kanal' => 'Online', 'page' => 1])) ?>" class="pill <?= $kanalFilter === 'Online' ? 'active' : '' ?>">Online · <?= esc($onlineCount) ?></a>
+            <a href="<?= esc($buildPosUrl(['kanal' => 'Offline', 'page' => 1])) ?>" class="pill <?= $kanalFilter === 'Offline' ? 'active' : '' ?>">Offline · <?= esc($offlineCount) ?></a>
         </div>
 
         <div class="pill-group" style="margin-bottom:12px;">
-            <a href="<?= site_url('kasir/pos?kanal=' . urlencode($kanalFilter) . '&status=Semua&q=' . urlencode($search)) ?>" class="pill <?= $statusFilter === 'Semua' ? 'active' : '' ?>">Semua status</a>
-            <a href="<?= site_url('kasir/pos?kanal=' . urlencode($kanalFilter) . '&status=Belum+Dibayar&q=' . urlencode($search)) ?>" class="pill <?= $statusFilter === 'Belum Dibayar' ? 'active' : '' ?>">Belum Dibayar</a>
-            <a href="<?= site_url('kasir/pos?kanal=' . urlencode($kanalFilter) . '&status=Lunas&q=' . urlencode($search)) ?>" class="pill <?= $statusFilter === 'Lunas' ? 'active' : '' ?>">Lunas</a>
+            <a href="<?= esc($buildPosUrl(['status' => 'Semua', 'page' => 1])) ?>" class="pill <?= $statusFilter === 'Semua' ? 'active' : '' ?>">Semua status</a>
+            <a href="<?= esc($buildPosUrl(['status' => 'Belum Dibayar', 'page' => 1])) ?>" class="pill <?= $statusFilter === 'Belum Dibayar' ? 'active' : '' ?>">Belum Dibayar</a>
+            <a href="<?= esc($buildPosUrl(['status' => 'Lunas', 'page' => 1])) ?>" class="pill <?= $statusFilter === 'Lunas' ? 'active' : '' ?>">Lunas</a>
         </div>
 
         <form action="<?= site_url('kasir/pos') ?>" method="get" style="margin-bottom:14px;">
             <input type="hidden" name="kanal" value="<?= esc($kanalFilter) ?>">
             <input type="hidden" name="status" value="<?= esc($statusFilter) ?>">
+            <?php if ($tanggal !== ''): ?>
+                <input type="hidden" name="tanggal" value="<?= esc($tanggal) ?>">
+            <?php endif; ?>
             <div class="input-search-wrap">
                 <span class="input-search-icon"><?= \App\Services\UiHelper::iconSvg('search') ?></span>
                 <input type="text" name="q" id="pos-search-input" class="input" placeholder="Cari nomor pesanan / nama pelanggan" value="<?= esc($search) ?>">
@@ -121,6 +165,32 @@ $this->setData([
                 <?php endforeach; ?>
             <?php endif; ?>
         </div>
+
+        <?php if (($pagination['total'] ?? 0) > 0): ?>
+            <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:14px;">
+                <span style="font-size:12.5px; color:var(--text-muted);">
+                    Menampilkan <strong><?= (int) $pagination['from'] ?>–<?= (int) $pagination['to'] ?></strong> dari <strong><?= (int) $pagination['total'] ?></strong> pesanan
+                    <?= $tanggal !== '' ? ' (' . esc(date('d M Y', strtotime($tanggal))) . ')' : '' ?>
+                </span>
+                <?php if (($pagination['totalPages'] ?? 1) > 1): ?>
+                    <div style="display:flex; gap:6px; align-items:center;">
+                        <?php if ($pagination['page'] > 1): ?>
+                            <a href="<?= esc($buildPosUrl(['page' => $pagination['page'] - 1])) ?>" class="btn btn-sm">← Sebelumnya</a>
+                        <?php else: ?>
+                            <span class="btn btn-sm" style="opacity:0.45; pointer-events:none;">← Sebelumnya</span>
+                        <?php endif; ?>
+                        <span style="font-size:12.5px; font-weight:700; padding:0 4px;">
+                            Hal <?= (int) $pagination['page'] ?> / <?= (int) $pagination['totalPages'] ?>
+                        </span>
+                        <?php if ($pagination['page'] < $pagination['totalPages']): ?>
+                            <a href="<?= esc($buildPosUrl(['page' => $pagination['page'] + 1])) ?>" class="btn btn-sm btn-primary">Berikutnya →</a>
+                        <?php else: ?>
+                            <span class="btn btn-sm" style="opacity:0.45; pointer-events:none;">Berikutnya →</span>
+                        <?php endif; ?>
+                    </div>
+                <?php endif; ?>
+            </div>
+        <?php endif; ?>
 
         <div class="card" style="display:flex; justify-content:space-between; align-items:center; gap:10px; padding:12px 14px;">
             <?php if (! empty($shift['aktif'])): ?>

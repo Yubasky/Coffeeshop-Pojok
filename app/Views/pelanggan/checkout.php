@@ -73,27 +73,14 @@ $tokoBuka       = (bool) ($jamOperasional['buka'] ?? true);
             <input type="text" name="catatan" maxlength="100" class="input" placeholder="Catatan racikan (maks. 100 karakter) · Less sugar, es sedikit" value="<?= esc($cart[0]['catatan'] ?? '') ?>">
         </div>
 
-        <!-- Pilih Pembayaran -->
-        <?php
-        $paymentMethods = \App\Services\UiHelper::paymentMethods();
-        $groupedMethods = [];
-        foreach ($paymentMethods as $key => $info) {
-            $groupedMethods[$info['group']][$key] = $info;
-        }
-        ?>
+        <!-- Pilih Pembayaran: Hanya QRIS Statis & Tunai di Kasir -->
         <div class="form-group" style="margin:14px 0 12px;">
-            <label for="input-metode" style="display:block; font-weight:700; font-size:14px; margin-bottom:8px;">Pilih pembayaran</label>
-            <select name="metode" id="input-metode" class="input" onchange="updateMetodeGuide()">
-                <?php foreach ($groupedMethods as $groupLabel => $items): ?>
-                    <optgroup label="<?= esc($groupLabel) ?>">
-                        <?php foreach ($items as $key => $info): ?>
-                            <option value="<?= esc($key) ?>" <?= $key === 'QRIS' ? 'selected' : '' ?>>
-                                <?= esc($info['label']) ?>
-                            </option>
-                        <?php endforeach; ?>
-                    </optgroup>
-                <?php endforeach; ?>
-            </select>
+            <div style="font-weight:700; font-size:14px; margin-bottom:8px;">Pilih pembayaran</div>
+            <input type="hidden" name="metode" id="input-metode" value="QRIS">
+            <div class="pill-group">
+                <button type="button" class="pill metode-pill active" data-val="QRIS" onclick="setMetode(this)">QRIS Statis</button>
+                <button type="button" class="pill metode-pill" data-val="Tunai" onclick="setMetode(this)">Tunai di Kasir</button>
+            </div>
         </div>
 
         <div class="card" style="display:flex; gap:12px; align-items:center; margin-bottom:14px;">
@@ -101,8 +88,8 @@ $tokoBuka       = (bool) ($jamOperasional['buka'] ?? true);
                 <?= \App\Services\UiHelper::iconSvg('qris') ?>
             </div>
             <div style="font-size:12.5px; color:var(--text-muted);">
-                <div id="pay-guide-title" style="font-weight:700; color:var(--text); margin-bottom:2px;">Bayar via QRIS</div>
-                <span id="pay-guide-desc">Kode QRIS untuk di-scan akan muncul setelah pesanan dibuat. Bayar sesuai total Rp <?= number_format($totalRp, 0, ',', '.') ?> &amp; diverifikasi kasir.</span>
+                <div id="pay-guide-title" style="font-weight:700; color:var(--text); margin-bottom:2px;">Bayar via QRIS Statis</div>
+                <span id="pay-guide-desc">Kode QRIS Statis untuk di-scan akan muncul setelah pesanan dibuat. Bayar sesuai total Rp <?= number_format($totalRp, 0, ',', '.') ?> &amp; diverifikasi kasir.</span>
             </div>
         </div>
 
@@ -132,36 +119,31 @@ $tokoBuka       = (bool) ($jamOperasional['buka'] ?? true);
     </form>
 
     <script>
-    const paymentMethodsMap = <?= json_encode($paymentMethods, JSON_UNESCAPED_UNICODE) ?>;
     function setLayanan(btn) {
         document.querySelectorAll('.layanan-pill').forEach(el => el.classList.remove('active'));
         btn.classList.add('active');
         document.getElementById('input-layanan').value = btn.dataset.val;
     }
-    function updateMetodeGuide() {
-        const metode = document.getElementById('input-metode').value;
-        const info = paymentMethodsMap[metode] || { label: metode, type: 'qris' };
+    function setMetode(btn) {
+        document.querySelectorAll('.metode-pill').forEach(el => el.classList.remove('active'));
+        btn.classList.add('active');
+        const metode = btn.dataset.val;
+        document.getElementById('input-metode').value = metode;
+
         const totalTxt = 'Rp <?= number_format($totalRp, 0, ',', '.') ?>';
         const titleEl = document.getElementById('pay-guide-title');
         const descEl = document.getElementById('pay-guide-desc');
         const submitEl = document.getElementById('btn-submit-bayar');
+        const tokoBuka = <?= $tokoBuka ? 'true' : 'false' ?>;
 
-        if (info.type === 'tunai') {
-            titleEl.textContent = 'Bayar tunai di meja kasir';
-            descEl.textContent = 'Tunjukkan kode pesanan Anda ke petugas kasir setelah menekan tombol pesan.';
-            submitEl.textContent = 'Pesan & Bayar di Kasir (' + totalTxt + ')';
-        } else if (info.type === 'ewallet') {
-            titleEl.textContent = 'Bayar via ' + info.label;
-            descEl.textContent = 'Nomor tujuan ' + info.label + ' akan muncul setelah pesanan dibuat. Transfer ' + totalTxt + ' & diverifikasi kasir.';
-            submitEl.textContent = 'Pesan via ' + info.label + ' (' + totalTxt + ')';
-        } else if (info.type === 'bank') {
-            titleEl.textContent = info.label;
-            descEl.textContent = 'Nomor rekening tujuan akan muncul setelah pesanan dibuat. Transfer ' + totalTxt + ' & diverifikasi kasir.';
-            submitEl.textContent = 'Pesan via ' + info.label + ' (' + totalTxt + ')';
+        if (metode === 'Tunai') {
+            titleEl.textContent = 'Bayar Tunai di Meja Kasir';
+            descEl.textContent = 'Tunjukkan kode pesanan Anda ke petugas kasir setelah menekan tombol pesan untuk membayar tunai.';
+            if (tokoBuka && submitEl) submitEl.textContent = 'Pesan & Bayar Tunai di Kasir (' + totalTxt + ')';
         } else {
-            titleEl.textContent = 'Bayar via QRIS';
-            descEl.textContent = 'Kode QRIS untuk di-scan akan muncul setelah pesanan dibuat. Bayar sesuai total ' + totalTxt + ' & diverifikasi kasir.';
-            submitEl.textContent = 'Bayar ' + totalTxt;
+            titleEl.textContent = 'Bayar via QRIS Statis';
+            descEl.textContent = 'Kode QRIS Statis untuk di-scan akan muncul setelah pesanan dibuat. Bayar sesuai total ' + totalTxt + ' & diverifikasi kasir.';
+            if (tokoBuka && submitEl) submitEl.textContent = 'Bayar via QRIS (' + totalTxt + ')';
         }
     }
 

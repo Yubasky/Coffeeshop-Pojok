@@ -72,13 +72,42 @@
                         Selesaikan pembayaran ke <strong><?= esc($payInfo['label']) ?></strong> di bawah, lalu tunjukkan bukti transfer &amp; kode <strong><?= esc($order['kode']) ?></strong> ke kasir.
                     <?php endif; ?>
                 <?php elseif ($step === 'Menunggu'): ?>
-                    Pembayaran lunas. Pesanan otomatis masuk ke antrean seduh petugas.
+                    Pembayaran lunas<?= ! empty($order['waktu_bayar']) ? ' pada <strong>' . esc($order['waktu_bayar']) . '</strong>' : '' ?>. Pesanan otomatis masuk ke antrean seduh petugas.
                 <?php elseif ($isDiproses): ?>
                     Pesanan Anda sedang diracik oleh petugas kedai.
                 <?php else: ?>
                     Pesanan sudah selesai! Silakan ambil di meja pengambilan.
                 <?php endif; ?>
             </div>
+
+            <?php if ($isLunas && (! empty($order['waktu_bayar']) || ! empty($order['waktu_diproses']) || ! empty($order['waktu_selesai']))): ?>
+                <div style="margin-top:10px; padding-top:10px; border-top:1px solid var(--border); display:grid; gap:4px; font-size:12px; color:var(--text-muted);">
+                    <?php if (! empty($order['waktu_bayar'])): ?>
+                        <div style="display:flex; justify-content:space-between; gap:8px;">
+                            <span>Waktu dibayar</span>
+                            <strong style="color:var(--text);"><?= esc($order['waktu_bayar']) ?></strong>
+                        </div>
+                    <?php endif; ?>
+                    <?php if (! empty($order['waktu_diproses'])): ?>
+                        <div style="display:flex; justify-content:space-between; gap:8px;">
+                            <span>Mulai diseduh staf</span>
+                            <strong style="color:var(--accent);"><?= esc($order['waktu_diproses']) ?></strong>
+                        </div>
+                    <?php endif; ?>
+                    <?php if ($isDiproses && ! empty($order['durasi'])): ?>
+                        <div style="display:flex; justify-content:space-between; gap:8px;">
+                            <span>Durasi penyeduhan berjalan</span>
+                            <strong style="color:var(--accent); font-variant-numeric:tabular-nums;"><?= esc($order['durasi']) ?></strong>
+                        </div>
+                    <?php endif; ?>
+                    <?php if (! empty($order['waktu_selesai'])): ?>
+                        <div style="display:flex; justify-content:space-between; gap:8px;">
+                            <span>Selesai diseduh</span>
+                            <strong style="color:var(--green-text);"><?= esc($order['waktu_selesai']) ?></strong>
+                        </div>
+                    <?php endif; ?>
+                </div>
+            <?php endif; ?>
         <?php endif; ?>
     </div>
 

@@ -1586,3 +1586,38 @@ tbody tr:hover {
     font-weight: 700;
   }
 }
+
+/* Password Toggle Eye Button (Profil Pelanggan & Form Ubah Sandi) */
+.pwd-input-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+.pwd-has-toggle {
+  padding-right: 42px;
+}
+.pwd-eye-btn {
+  position: absolute;
+  right: 4px;
+  width: 34px;
+  height: 34px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+.pwd-eye-btn:hover {
+  color: var(--text);
+  background: var(--surface-muted);
+}
+.pwd-eye-btn svg[hidden] {
+  display: none !important;
+}
+input[type="password"]::-ms-reveal,
+input[type="password"]::-ms-clear {
+  display: none;
+}

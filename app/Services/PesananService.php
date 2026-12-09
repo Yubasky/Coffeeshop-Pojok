@@ -338,12 +338,16 @@ class PesananService
         $db->transBegin();
         try {
             $pesanan = $db->query(
-                'SELECT pesanan_id, nomor_pesanan, status_pembayaran, status_pesanan, alasan_pembatalan FROM pesanan WHERE pesanan_id = ? FOR UPDATE',
+                'SELECT pesanan_id, nomor_pesanan, dipesan_oleh, status_pembayaran, status_pesanan, alasan_pembatalan FROM pesanan WHERE pesanan_id = ? FOR UPDATE',
                 [$pesananId]
             )->getRowArray();
 
             if (! $pesanan) {
                 throw new RuntimeException('Pesanan tidak ditemukan.');
+            }
+
+            if (strtoupper((string) ($pesanan['dipesan_oleh'] ?? '')) === 'MANDIRI') {
+                throw new RuntimeException('Item pada pesanan mandiri (Online) yang dibuat oleh pelanggan tidak dapat diubah atau ditambahkan oleh kasir.');
             }
 
             if ($pesanan['status_pembayaran'] !== 'BELUM_DIBAYAR' || $pesanan['status_pesanan'] !== 'MENUNGGU') {
@@ -560,18 +564,34 @@ class PesananService
     }
 
     /**
-     * Ambil daftar pesanan untuk layar POS Kasir beserta hitungan kanal Online/Offline.
+     * Ambil daftar pesanan untuk layar POS Kasir beserta filter tanggal, kanal, status, dan pencarian.
      */
-    public function getDaftarPesananKasir(string $kanal = 'Semua', string $status = 'Semua', string $search = ''): array
-    {
+    public function getDaftarPesananKasir(
+        string $kanal = 'Semua',
+        string $status = 'Semua',
+        string $search = '',
+        string $tanggal = ''
+    ): array {
         $db = Database::connect();
         $this->batalkanPesananKedaluwarsa($db);
 
-        $rows = $db->table('pesanan')
+        $hariIni = date('Y-m-d');
+        $todayCount = (int) $db->table('pesanan')
+            ->where('waktu_dibuat >=', $hariIni . ' 00:00:00+07:00')
+            ->where('waktu_dibuat <=', $hariIni . ' 23:59:59+07:00')
+            ->countAllResults();
+
+        $builder = $db->table('pesanan');
+        if ($tanggal !== '' && preg_match('/^\d{4}-\d{2}-\d{2}$/', $tanggal) === 1) {
+            $builder->where('waktu_dibuat >=', $tanggal . ' 00:00:00+07:00')
+                ->where('waktu_dibuat <=', $tanggal . ' 23:59:59+07:00');
+        }
+
+        $rows = $builder
             ->orderBy("CASE WHEN status_pembayaran = 'BELUM_DIBAYAR' AND status_pesanan <> 'DIBATALKAN' THEN 0 ELSE 1 END", 'ASC', false)
             ->orderBy('waktu_dibuat', 'DESC')
             ->orderBy('pesanan_id', 'DESC')
-            ->limit(50)
+            ->limit(200)
             ->get()
             ->getResultArray();
 
@@ -599,6 +619,7 @@ class PesananService
         return [
             'orders'       => $orders,
             'totalOrders'  => count($allOrders),
+            'todayOrders'  => $todayCount,
             'onlineCount'  => $onlineCount,
             'offlineCount' => $offlineCount,
         ];
@@ -701,6 +722,24 @@ class PesananService
             $prefByOrder[(int) $ir['pesanan_id']] = $this->parseInitialNote($ir['catatan'] ?? null);
         }
 
+        // Ambil waktu transisi DIPROSES (mulai diseduh) & SELESAI dari riwayat_pesanan
+        $stageRows = $db->table('riwayat_pesanan')
+            ->select('pesanan_id, status_baru, waktu_dibuat')
+            ->whereIn('pesanan_id', $pesananIds)
+            ->whereIn('status_baru', ['DIPROSES', 'SELESAI'])
+            ->orderBy('riwayat_pesanan_id', 'ASC')
+            ->get()
+            ->getResultArray();
+
+        $stageTimeByOrder = [];
+        foreach ($stageRows as $sr) {
+            $pid = (int) $sr['pesanan_id'];
+            $st  = (string) $sr['status_baru'];
+            if (! isset($stageTimeByOrder[$pid][$st])) {
+                $stageTimeByOrder[$pid][$st] = strtotime((string) $sr['waktu_dibuat']) ?: null;
+            }
+        }
+
         $result = [];
         foreach ($pesananRows as $row) {
             $pid   = (int) $row['pesanan_id'];
@@ -738,9 +777,13 @@ class PesananService
             $isUnpaidActive = $row['status_pembayaran'] === 'BELUM_DIBAYAR' && $row['status_pesanan'] === 'MENUNGGU';
             $sisaDetikBayar = $isUnpaidActive ? max(0, $batasBayarTs - time()) : 0;
 
-            $tsMulai  = strtotime((string) ($row['waktu_diperbarui'] ?? $row['waktu_dibuat']));
-            $elapsed  = max(0, time() - $tsMulai);
-            $durasi   = sprintf('%02d:%02d', intdiv($elapsed, 60), $elapsed % 60);
+            $tsMulai        = strtotime((string) ($row['waktu_diperbarui'] ?? $row['waktu_dibuat']));
+            $tsDiproses     = $stageTimeByOrder[$pid]['DIPROSES'] ?? ($row['status_pesanan'] === 'DIPROSES' ? $tsMulai : null);
+            $tsSelesai      = $stageTimeByOrder[$pid]['SELESAI'] ?? ($row['status_pesanan'] === 'SELESAI' ? $tsMulai : null);
+            $brewRefStart   = $tsDiproses ?? $tsMulai;
+            $brewRefEnd     = $tsSelesai ?? time();
+            $elapsed        = max(0, $brewRefEnd - $brewRefStart);
+            $durasi         = sprintf('%02d:%02d', intdiv($elapsed, 60), $elapsed % 60);
 
             $uangDiterima = isset($pay['uang_diterima']) && $pay['uang_diterima'] !== null
                 ? (int) $pay['uang_diterima']
@@ -768,11 +811,15 @@ class PesananService
                 'status_pesanan'    => (string) $row['status_pesanan'],
                 'dikirim_barista'   => $row['status_pembayaran'] === 'LUNAS' && $row['status_pesanan'] !== 'DIBATALKAN',
                 'waktu'             => date('d M · H.i', $tsDibuat) . ' WIB',
+                'tanggal_iso'       => date('Y-m-d', $tsDibuat),
                 'waktu_dibuat_ts'   => $tsDibuat,
                 'batas_bayar_ts'    => $batasBayarTs,
                 'batas_bayar_wib'   => date('H.i', $batasBayarTs) . ' WIB',
                 'sisa_detik_bayar'  => $sisaDetikBayar,
                 'waktu_bayar'       => $pay ? date('d M Y · H.i', strtotime((string) $waktuRef)) . ' WIB' : null,
+                'waktu_diproses'    => $tsDiproses ? date('d M · H.i', $tsDiproses) . ' WIB' : null,
+                'waktu_diproses_ts' => $tsDiproses,
+                'waktu_selesai'     => $tsSelesai ? date('d M · H.i', $tsSelesai) . ' WIB' : null,
                 'durasi'            => $durasi,
                 'total'             => $total,
                 'uang_diterima'     => $uangDiterima,
