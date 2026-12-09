@@ -4,6 +4,8 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>403 Akses Ditolak — Pojok UKM Tanjung Gading</title>
+    <link rel="icon" type="image/png" href="<?= \App\Services\UiHelper::assetUrl('assets/logo-pojok-ukm.png') ?>">
+    <link rel="apple-touch-icon" href="<?= \App\Services\UiHelper::assetUrl('assets/logo-pojok-ukm.png') ?>">
     <link rel="stylesheet" href="<?= \App\Services\UiHelper::assetUrl('assets/css/app.css') ?>">
 </head>
 <body>

@@ -3,6 +3,7 @@
 <head>
     <meta charset="utf-8">
     <title><?= lang('Errors.pageNotFound') ?></title>
+    <link rel="icon" type="image/x-icon" href="/favicon.ico">
 
     <style>
         div.logo {
