@@ -25,6 +25,14 @@ class PosController extends BaseController
         $page         = max(1, (int) ($this->request->getGet('page') ?? 1));
         $perPage      = 5;
 
+        $viewParam = strtolower(trim((string) ($this->request->getGet('view') ?? '')));
+        $hasQueueFilter = $this->request->getGet('tanggal') !== null
+            || $this->request->getGet('kanal') !== null
+            || $this->request->getGet('status') !== null
+            || $this->request->getGet('q') !== null
+            || $this->request->getGet('page') !== null;
+        $viewMode = ($viewParam === 'antrean' || ($viewParam === '' && $hasQueueFilter)) ? 'antrean' : 'pos';
+
         if (DbHelper::isReady()) {
             $stokService = new StokService();
             $stokService->sinkronkanKetersediaanMenu(null, null, false);
@@ -50,12 +58,15 @@ class PosController extends BaseController
             }
 
             return view('kasir/pos', [
-                'title'        => 'POS & Antrean Kasir — Pojok UKM Tanjung Gading',
+                'title'        => ($viewMode === 'antrean' ? 'Antrean Masuk' : 'POS Kasir') . ' — Pojok UKM Tanjung Gading',
+                'staffTab'     => $viewMode === 'antrean' ? 'antrean' : 'pos',
+                'viewMode'     => $viewMode,
                 'shift'        => $shift,
                 'orders'       => $paged['items'],
                 'pagination'   => $paged['pagination'],
                 'totalOrders'  => $pesanan['totalOrders'],
                 'todayOrders'  => $pesanan['todayOrders'],
+                'unpaidCount'  => NavStatsService::getUnpaidOrderCount(),
                 'onlineCount'  => $pesanan['onlineCount'],
                 'offlineCount' => $pesanan['offlineCount'],
                 'kanalFilter'  => $kanalFilter,
@@ -93,12 +104,15 @@ class PosController extends BaseController
         $menus = array_values(array_filter(MockDataService::getMenus(), static fn($m) => $m['aktif']));
 
         return view('kasir/pos', [
-            'title'        => 'POS & Antrean Kasir — Pojok UKM Tanjung Gading',
+            'title'        => ($viewMode === 'antrean' ? 'Antrean Masuk' : 'POS Kasir') . ' — Pojok UKM Tanjung Gading',
+            'staffTab'     => $viewMode === 'antrean' ? 'antrean' : 'pos',
+            'viewMode'     => $viewMode,
             'shift'        => $shift,
             'orders'       => $paged['items'],
             'pagination'   => $paged['pagination'],
             'totalOrders'  => count($allOrders),
             'todayOrders'  => count($allOrders),
+            'unpaidCount'  => NavStatsService::getUnpaidOrderCount(),
             'onlineCount'  => $onlineCount,
             'offlineCount' => $offlineCount,
             'kanalFilter'  => $kanalFilter,

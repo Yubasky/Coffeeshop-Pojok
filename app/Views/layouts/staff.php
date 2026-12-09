@@ -1,8 +1,9 @@
 <?php
-$staffTab   = $staffTab ?? 'pos';
-$barCount   = \App\Services\NavStatsService::getBarQueueCount();
-$alertCount = \App\Services\NavStatsService::getAlertBahanCount();
-$userNama   = session()->get('user')['nama'] ?? 'Staf';
+$staffTab    = $staffTab ?? 'pos';
+$unpaidCount = \App\Services\NavStatsService::getUnpaidOrderCount();
+$barCount    = \App\Services\NavStatsService::getBarQueueCount();
+$alertCount  = \App\Services\NavStatsService::getAlertBahanCount();
+$userNama    = session()->get('user')['nama'] ?? 'Staf';
 ?>
 <!DOCTYPE html>
 <html lang="id">
@@ -27,9 +28,12 @@ $userNama   = session()->get('user')['nama'] ?? 'Staf';
         </div>
     </div>
 
-    <!-- 3 Tab Workspace Double Job (Tanpa Logout) -->
+    <!-- Navigasi Workspace Double Job (Tanpa Logout): POS & Antrean Terpisah -->
     <nav class="topbar-tabs" aria-label="Navigasi Workspace Staf">
-        <a href="<?= site_url('kasir/pos') ?>" class="pill <?= $staffTab === 'pos' ? 'active' : '' ?>">POS &amp; Antrean</a>
+        <a href="<?= site_url('kasir/pos') ?>" class="pill <?= $staffTab === 'pos' ? 'active' : '' ?>">POS Kasir</a>
+        <a href="<?= site_url('kasir/pos?view=antrean') ?>" class="pill <?= $staffTab === 'antrean' ? 'active' : '' ?>">
+            Antrean Masuk<?= $unpaidCount > 0 ? ' (' . $unpaidCount . ')' : '' ?>
+        </a>
         <a href="<?= site_url('barista/antrean') ?>" class="pill <?= $staffTab === 'bar' ? 'active' : '' ?>">Antrean Seduh (<?= $barCount ?>)</a>
         <a href="<?= site_url('stok') ?>" class="pill <?= $staffTab === 'stok' ? 'active' : '' ?>">
             Cek Stok Shift<?= $alertCount > 0 ? ' (' . $alertCount . '!)' : '' ?>

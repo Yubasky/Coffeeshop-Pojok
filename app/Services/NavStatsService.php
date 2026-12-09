@@ -26,6 +26,24 @@ class NavStatsService
         return (int) $row;
     }
 
+    public static function getUnpaidOrderCount(): int
+    {
+        if (! DbHelper::isReady()) {
+            MockDataService::initSession();
+            return count(array_filter(
+                MockDataService::getOrders(),
+                static fn(array $o): bool => ($o['status_bayar'] ?? '') !== 'Lunas' && ($o['status_bar'] ?? '') !== 'Dibatalkan'
+            ));
+        }
+
+        $row = Database::connect()->table('pesanan')
+            ->where('status_pembayaran', 'BELUM_DIBAYAR')
+            ->where('status_pesanan', 'MENUNGGU')
+            ->countAllResults();
+
+        return (int) $row;
+    }
+
     public static function getAlertBahan(): array
     {
         if (! DbHelper::isReady()) {

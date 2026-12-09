@@ -20,7 +20,7 @@ $defaultMetode  = strtoupper((string) ($order['metode'] ?? 'QRIS')) === 'TUNAI' 
 <?php else: ?>
     <span class="badge badge-red">Shift Tutup</span>
 <?php endif; ?>
-<a href="<?= site_url('kasir/pos') ?>" class="btn btn-sm">← Antrean</a>
+<a href="<?= site_url('kasir/pos?view=antrean') ?>" class="btn btn-sm">← Antrean</a>
 <?= $this->endSection() ?>
 
 <?= $this->section('content') ?>
