@@ -69,6 +69,7 @@ $routes->post('stok/hapus/(:num)', 'StokController::hapus/$1', ['filter' => ['au
 // Owner (FR-04, FR-14, FR-15, FR-20 - FR-22)
 $routes->group('owner', ['filter' => ['auth', 'role:OWNER']], static function ($routes) {
     $routes->get('dashboard', 'Owner\LaporanController::index');
+    $routes->post('toko/status', 'Owner\TokoController::updateStatus');
     $routes->get('menu', 'Owner\MenuController::index');
     $routes->post('menu/tambah', 'Owner\MenuController::store');
     $routes->post('menu/(:num)/update', 'Owner\MenuController::update/$1');

@@ -1,8 +1,10 @@
 <?php
 $alertCount     = \App\Services\NavStatsService::getAlertBahanCount();
 $shift          = \App\Services\NavStatsService::getActiveShiftSummary();
-$jamOperasional = \App\Services\JamOperasionalService::getStatus();
-$tokoBuka       = (bool) ($jamOperasional['buka'] ?? true);
+$jamOperasional   = \App\Services\JamOperasionalService::getStatus();
+$tokoBuka         = (bool) ($jamOperasional['buka'] ?? true);
+$isManualOverride = (bool) ($jamOperasional['manual_override'] ?? false);
+$currentRelPath   = '/' . ltrim((string) uri_string(), '/');
 ?>
 <!DOCTYPE html>
 <html lang="id">
@@ -26,11 +28,14 @@ $tokoBuka       = (bool) ($jamOperasional['buka'] ?? true);
     </div>
     <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
         <?php if (! $tokoBuka): ?>
-            <span class="badge badge-red">● Toko tutup (<?= esc($jamOperasional['label_jam']) ?>)</span>
+            <span class="badge badge-red">● Toko Tutup<?= $isManualOverride ? ' (Manual)' : ' (' . esc($jamOperasional['label_jam']) . ')' ?></span>
+            <button type="button" class="btn btn-sm btn-primary" onclick="openTokoStatusModal('BUKA')">Buka Toko</button>
         <?php elseif (! empty($shift['aktif'])): ?>
-            <span class="badge badge-green">● Toko buka</span>
+            <span class="badge badge-green">● Toko Buka<?= $isManualOverride ? ' (Manual)' : '' ?></span>
+            <button type="button" class="btn btn-sm btn-danger-soft" onclick="openTokoStatusModal('TUTUP')">Tutup Toko</button>
         <?php else: ?>
-            <span class="badge badge-amber">● Jam buka · Shift belum aktif</span>
+            <span class="badge badge-amber">● Toko Buka · Shift belum aktif</span>
+            <button type="button" class="btn btn-sm btn-danger-soft" onclick="openTokoStatusModal('TUTUP')">Tutup Toko</button>
         <?php endif; ?>
         <span class="badge badge-gray">Owner · <?= esc(session()->get('user')['nama'] ?? 'Owner') ?></span>
         <a href="<?= site_url('logout') ?>" class="btn btn-sm btn-danger-soft">Keluar</a>
@@ -76,7 +81,79 @@ $tokoBuka       = (bool) ($jamOperasional['buka'] ?? true);
         <?= $this->renderSection('content') ?>
     </main>
 </div>
+<!-- Modal Konfirmasi Buka / Tutup Toko (Owner) -->
+<div id="owner-toko-status-modal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="toko-status-modal-title" onclick="if (event.target === this) closeTokoStatusModal()">
+    <div class="modal-dialog modal-dialog-minimal">
+        <div class="modal-header" style="padding-bottom:12px;">
+            <div class="modal-title-row" style="margin-bottom:0;">
+                <div>
+                    <h2 id="toko-status-modal-title" style="margin:0; font-size:17px; font-weight:800;">Atur Status Toko</h2>
+                    <div id="toko-status-modal-sub" style="font-size:12.5px; color:var(--text-muted); margin-top:2px;">Kontrol langsung status operasional toko.</div>
+                </div>
+                <button type="button" class="modal-close" aria-label="Tutup modal" onclick="closeTokoStatusModal()">&times;</button>
+            </div>
+        </div>
+        <div class="modal-body" style="display:grid; gap:12px;">
+            <div id="toko-status-modal-alert" class="alert alert-amber" style="margin:0; font-size:13px; line-height:1.55;"></div>
+            <?php if ($isManualOverride): ?>
+                <form action="<?= site_url('owner/toko/status') ?>" method="post" style="margin:0; padding-top:4px; border-top:1px solid var(--border); display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;">
+                    <?= csrf_field() ?>
+                    <input type="hidden" name="status" value="OTOMATIS">
+                    <input type="hidden" name="redirect_to" value="<?= esc($currentRelPath) ?>">
+                    <span style="font-size:12px; color:var(--text-muted);">Atau ikuti jam otomatis (<?= esc($jamOperasional['label_jam']) ?>)</span>
+                    <button type="submit" class="btn btn-sm">Gunakan Jadwal Otomatis</button>
+                </form>
+            <?php endif; ?>
+        </div>
+        <div class="modal-footer" style="justify-content:flex-end;">
+            <button type="button" class="btn" onclick="closeTokoStatusModal()">Batal</button>
+            <form id="owner-toko-status-form" action="<?= site_url('owner/toko/status') ?>" method="post" style="margin:0;">
+                <?= csrf_field() ?>
+                <input type="hidden" id="owner-toko-status-input" name="status" value="">
+                <input type="hidden" name="redirect_to" value="<?= esc($currentRelPath) ?>">
+                <button type="submit" id="owner-toko-status-submit" class="btn btn-primary">Konfirmasi</button>
+            </form>
+        </div>
+    </div>
+</div>
+
 <script>
+function openTokoStatusModal(targetStatus) {
+    var modal = document.getElementById('owner-toko-status-modal');
+    if (!modal) return;
+    var isClosing = targetStatus === 'TUTUP';
+
+    document.getElementById('toko-status-modal-title').textContent = isClosing ? 'Konfirmasi Tutup Toko' : 'Konfirmasi Buka Toko';
+    document.getElementById('toko-status-modal-sub').textContent = isClosing
+        ? 'Toko akan langsung ditandai tutup untuk seluruh pelanggan dan kasir.'
+        : 'Toko akan langsung dibuka sehingga transaksi dapat dimulai.';
+
+    var alertEl = document.getElementById('toko-status-modal-alert');
+    alertEl.className = 'alert ' + (isClosing ? 'alert-error' : 'alert-success');
+    alertEl.innerHTML = isClosing
+        ? '<strong>Perhatian:</strong> Selama toko ditutup, pelanggan tidak dapat membuat pesanan baru dan petugas kasir tidak dapat mencatat pesanan atau membuka shift baru hingga Anda membukanya kembali.'
+        : '<strong>Siap beroperasi:</strong> Pelanggan dapat mulai memesan melalui katalog dan petugas kasir dapat membuka shift serta memproses pesanan.';
+
+    document.getElementById('owner-toko-status-input').value = isClosing ? 'TUTUP' : 'BUKA';
+    var submitBtn = document.getElementById('owner-toko-status-submit');
+    submitBtn.textContent = isClosing ? 'Ya, Tutup Toko' : 'Ya, Buka Toko';
+    submitBtn.className = 'btn ' + (isClosing ? 'btn-danger' : 'btn-primary');
+
+    modal.classList.add('open');
+    document.body.style.overflow = 'hidden';
+}
+
+function closeTokoStatusModal() {
+    var modal = document.getElementById('owner-toko-status-modal');
+    if (!modal) return;
+    modal.classList.remove('open');
+    document.body.style.overflow = '';
+}
+
+document.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape') closeTokoStatusModal();
+});
+
 (function () {
     function syncTopbarHeight() {
         var topbar = document.querySelector('.staff-topbar');

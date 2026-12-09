@@ -31,7 +31,7 @@ $this->setData([
 <?= $this->section('content') ?>
 <?php if (! $tokoBuka): ?>
     <div class="alert alert-error" style="margin-bottom:14px;">
-        <strong>Toko Sedang Tutup (Di Luar Jam Operasional)</strong> — Jam operasional Pojok UKM Tanjung Gading pukul <strong><?= esc($jamOperasional['label_jam']) ?></strong> (sekarang <?= esc($jamOperasional['waktu_sekarang']) ?>). Pembuatan pesanan baru dan pembukaan shift baru dinonaktifkan hingga pukul <?= esc($jamOperasional['jam_buka_label']) ?>.
+        <strong>Toko Sedang Tutup</strong> — <?= esc($jamOperasional['pesan']) ?> Pembuatan pesanan baru dan pembukaan shift baru dinonaktifkan sementara.
     </div>
 <?php endif; ?>
 <div class="split-grid">

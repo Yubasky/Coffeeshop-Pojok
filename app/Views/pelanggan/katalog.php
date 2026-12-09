@@ -20,7 +20,7 @@ $tokoBuka       = (bool) ($jamOperasional['buka'] ?? true);
 <?php if (! $tokoBuka): ?>
     <div class="alert alert-error" style="margin-top:12px; margin-bottom:4px;">
         <strong>Toko Sedang Tutup</strong><br>
-        Jam operasional Pojok UKM Tanjung Gading pukul <strong><?= esc($jamOperasional['label_jam']) ?></strong> (sekarang <?= esc($jamOperasional['waktu_sekarang']) ?>). Anda tetap dapat melihat daftar menu, namun pemesanan hanya tersedia pada jam operasional.
+        <?= esc($jamOperasional['pesan']) ?> Anda tetap dapat melihat daftar menu, namun pemesanan belum tersedia saat ini.
     </div>
 <?php endif; ?>
 
