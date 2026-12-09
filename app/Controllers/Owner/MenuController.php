@@ -106,6 +106,11 @@ class MenuController extends BaseController
         }
 
         $paginated = UiHelper::paginateArray($filteredMenus, $page, 10);
+        $mockBahan = array_map(static fn(array $b): array => [
+            'bahan_baku_id' => (int) ($b['id'] ?? 0),
+            'nama'          => (string) ($b['nama'] ?? ''),
+            'satuan'        => (string) ($b['satuan'] ?? ''),
+        ], MockDataService::getBahan());
 
         return view('owner/menu', [
             'title'         => 'Katalog Menu — Owner Pojok UKM',
@@ -114,7 +119,7 @@ class MenuController extends BaseController
             'pagination'    => $paginated['pagination'],
             'totalAllMenus' => count($allMenus),
             'resepByMenu'   => [],
-            'daftarBahan'   => [],
+            'daftarBahan'   => $mockBahan,
             'search'        => $search,
             'kategori'      => $kategori,
         ]);
@@ -132,11 +137,28 @@ class MenuController extends BaseController
             return redirect()->back()->with('error', 'Nama menu dan harga valid (> 0) wajib diisi.');
         }
 
+        $parsedResep = $this->parseResepInputs();
+        if ($parsedResep['error'] !== null) {
+            return redirect()->back()->with('error', $parsedResep['error']);
+        }
+        $resepItems = $parsedResep['items'];
+
         if (DbHelper::isReady()) {
             $menuModel = new MenuModel();
             $existing  = $menuModel->where('LOWER(nama) =', strtolower($nama))->first();
             if ($existing) {
                 return redirect()->back()->with('error', 'Menu "' . $nama . '" sudah terdaftar.');
+            }
+
+            if (! empty($resepItems)) {
+                $bahanIds      = array_column($resepItems, 'bahan_baku_id');
+                $existingBahan = (new BahanBakuModel())
+                    ->select('bahan_baku_id')
+                    ->whereIn('bahan_baku_id', $bahanIds)
+                    ->findAll();
+                if (count($existingBahan) !== count($bahanIds)) {
+                    return redirect()->back()->with('error', 'Salah satu bahan baku pada komposisi resep tidak ditemukan.');
+                }
             }
 
             $upload = $this->readUploadedMenuImage();
@@ -158,28 +180,66 @@ class MenuController extends BaseController
                 'waktu_diperbarui' => $now,
             ];
 
+            $db = Database::connect();
+            $db->transBegin();
+
             $menuId = (int) $menuModel->insert($insertData, true);
             if ($menuId <= 0) {
+                $db->transRollback();
                 return redirect()->back()->with('error', 'Gagal menyimpan menu baru.');
             }
 
-            $fotoUrl = null;
             if ($upload['uploaded']) {
                 $fotoUrl = 'menu/gambar/' . $menuId . '?v=' . time();
                 $menuModel->update($menuId, ['foto_url' => $fotoUrl]);
             }
 
-            $user = session()->get('user');
+            if (! empty($resepItems)) {
+                $resepModel = new ResepMenuModel();
+                foreach ($resepItems as $item) {
+                    $resepModel->insert([
+                        'menu_id'           => $menuId,
+                        'bahan_baku_id'     => $item['bahan_baku_id'],
+                        'jumlah_dibutuhkan' => $item['jumlah_dibutuhkan'],
+                        'waktu_dibuat'      => $now,
+                        'waktu_diperbarui'  => $now,
+                    ]);
+                }
+            }
+
+            if (! $db->transStatus()) {
+                $db->transRollback();
+                return redirect()->back()->with('error', 'Gagal menyimpan menu baru beserta komposisi resepnya.');
+            }
+            $db->transCommit();
+
+            $user   = session()->get('user');
+            $userId = isset($user['id']) ? (int) $user['id'] : null;
             (new LogAktivitasModel())->catat(
-                isset($user['id']) ? (int) $user['id'] : null,
+                $userId,
                 'TAMBAH_MENU',
                 'menu',
                 $menuId,
-                ['nama' => $nama, 'kategori' => $katValid, 'harga' => $harga, 'ada_gambar' => $upload['uploaded']],
+                [
+                    'nama'         => $nama,
+                    'kategori'     => $katValid,
+                    'harga'        => $harga,
+                    'ada_gambar'   => $upload['uploaded'],
+                    'jumlah_resep' => count($resepItems),
+                ],
                 'Menambah menu baru "' . $nama . '" (Rp ' . number_format($harga, 0, ',', '.') . ')'
+                . (! empty($resepItems) ? ' beserta ' . count($resepItems) . ' komposisi resep' : '')
             );
 
-            return redirect()->to('/owner/menu')->with('success', 'Menu "' . $nama . '" berhasil ditambahkan. Silakan atur komposisi resepnya.');
+            if (! empty($resepItems)) {
+                (new StokService())->sinkronkanKetersediaanMenu(null, $userId, false);
+            }
+
+            $successMsg = ! empty($resepItems)
+                ? 'Menu "' . $nama . '" berhasil ditambahkan beserta ' . count($resepItems) . ' komposisi resep.'
+                : 'Menu "' . $nama . '" berhasil ditambahkan. Anda dapat mengatur komposisi resepnya kapan saja.';
+
+            return redirect()->to('/owner/menu')->with('success', $successMsg);
         }
 
         MockDataService::initSession();
@@ -209,13 +269,73 @@ class MenuController extends BaseController
             'foto_url'    => $fotoUrl,
             'aktif'       => true,
             'bahan_utama' => $bahanUtama,
+            'resep'       => $resepItems,
         ]);
 
         session()->set('mock_menus', $menus);
         $user = session()->get('user');
         MockDataService::addAudit($user['nama'] . ' / Owner', 'Tambah Menu Baru', $nama . ' (Rp ' . number_format($harga, 0, ',', '.') . ')');
 
-        return redirect()->to('/owner/menu')->with('success', 'Menu "' . $nama . '" berhasil ditambahkan.');
+        $successMsg = ! empty($resepItems)
+            ? 'Menu "' . $nama . '" berhasil ditambahkan beserta ' . count($resepItems) . ' komposisi resep.'
+            : 'Menu "' . $nama . '" berhasil ditambahkan.';
+
+        return redirect()->to('/owner/menu')->with('success', $successMsg);
+    }
+
+    /**
+     * Memparsing input array komposisi resep dari form Tambah Menu Baru.
+     *
+     * @return array{items: array<int, array{bahan_baku_id: int, jumlah_dibutuhkan: float}>, error: ?string}
+     */
+    private function parseResepInputs(): array
+    {
+        $rawBahanIds = $this->request->getPost('resep_bahan_id');
+        $rawJumlahs  = $this->request->getPost('resep_jumlah');
+
+        if (! is_array($rawBahanIds) && ! is_array($rawJumlahs)) {
+            return ['items' => [], 'error' => null];
+        }
+
+        $bahanList  = is_array($rawBahanIds) ? $rawBahanIds : [];
+        $jumlahList = is_array($rawJumlahs) ? $rawJumlahs : [];
+        $rowCount   = max(count($bahanList), count($jumlahList));
+        $items      = [];
+        $seenBahan  = [];
+
+        for ($i = 0; $i < $rowCount; $i++) {
+            $rawBahan  = trim((string) ($bahanList[$i] ?? ''));
+            $rawJumlah = trim((string) ($jumlahList[$i] ?? ''));
+
+            if ($rawBahan === '' && $rawJumlah === '') {
+                continue;
+            }
+
+            $bahanId = (int) $rawBahan;
+            $jumlah  = (float) $rawJumlah;
+
+            if ($bahanId <= 0 || $jumlah <= 0) {
+                return [
+                    'items' => [],
+                    'error' => 'Pastikan setiap baris komposisi resep memilih bahan baku dan memiliki takaran lebih dari 0.',
+                ];
+            }
+
+            if (isset($seenBahan[$bahanId])) {
+                return [
+                    'items' => [],
+                    'error' => 'Bahan baku pada komposisi resep tidak boleh duplikat.',
+                ];
+            }
+
+            $seenBahan[$bahanId] = true;
+            $items[]             = [
+                'bahan_baku_id'     => $bahanId,
+                'jumlah_dibutuhkan' => round($jumlah, 2),
+            ];
+        }
+
+        return ['items' => $items, 'error' => null];
     }
 
     public function update(int $id)

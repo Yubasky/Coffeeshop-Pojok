@@ -51,6 +51,7 @@ foreach ($bahan as $b) {
         'menu_list'          => $b['menu_list'] ?? [],
         'riwayat'            => $b['riwayat_bahan'] ?? [],
         'koreksi_url'        => site_url('stok/koreksi/' . $bid),
+        'hapus_url'          => site_url('stok/hapus/' . $bid),
         'default_delta'      => $isOwner ? '1000' : '100',
     ];
 }
@@ -205,7 +206,7 @@ foreach ($bahan as $b) {
                         <th>Stok Terkini</th>
                         <th>Status</th>
                         <th>Digunakan di Menu (Resep)</th>
-                        <th style="width:185px;">Aksi</th>
+                        <th style="width:<?= $isOwner ? '220px' : '185px' ?>;">Aksi</th>
                     </tr>
                 <?php endif; ?>
             </thead>
@@ -275,6 +276,15 @@ foreach ($bahan as $b) {
                                         <?php if ($isOwner): ?>
                                             <button type="button" class="btn btn-sm <?= $b['status'] === 'Aman' ? 'btn-primary' : 'btn-accent' ?>" onclick="openStokDetailModal(<?= $bid ?>, 'mutasi')">
                                                 + Restock / Koreksi
+                                            </button>
+                                            <button type="button" class="btn-icon-danger" style="width:32px; height:32px; border-radius:var(--radius-sm);" title="Hapus Bahan Baku" aria-label="Hapus <?= esc($b['nama']) ?>" onclick="openDeleteStokModal(<?= $bid ?>)">
+                                                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                                    <polyline points="3 6 5 6 21 6"/>
+                                                    <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/>
+                                                    <path d="M10 11v6"/>
+                                                    <path d="M14 11v6"/>
+                                                    <path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/>
+                                                </svg>
                                             </button>
                                         <?php elseif ($mode === 'awal'): ?>
                                             <button type="button" class="btn btn-sm <?= $b['status'] === 'Aman' ? '' : 'btn-accent' ?>" onclick="openStokDetailModal(<?= $bid ?>, 'mutasi')">
@@ -404,14 +414,67 @@ foreach ($bahan as $b) {
         </div>
 
         <div class="modal-footer">
-            <button type="button" class="btn" onclick="closeStokDetailModal()">Tutup</button>
-            <button type="submit" form="modal-stok-mutasi-form" id="modal-stok-submit-btn" class="btn btn-primary" style="display:none;">Simpan Perubahan Stok</button>
+            <?php if ($isOwner): ?>
+                <button type="button" class="btn btn-sm btn-danger-soft" onclick="openDeleteStokModal(activeStokModalId)">Hapus Bahan</button>
+            <?php else: ?>
+                <span></span>
+            <?php endif; ?>
+            <div style="display:flex; gap:8px; align-items:center;">
+                <button type="button" class="btn" onclick="closeStokDetailModal()">Tutup</button>
+                <button type="submit" form="modal-stok-mutasi-form" id="modal-stok-submit-btn" class="btn btn-primary" style="display:none;">Simpan Perubahan Stok</button>
+            </div>
         </div>
     </div>
 </div>
 
+<?php if ($isOwner): ?>
+<!-- Modal Peringatan Konfirmasi Hapus Bahan Baku (Khusus Owner) -->
+<div id="stok-delete-modal" class="modal-backdrop" role="alertdialog" aria-modal="true" aria-labelledby="modal-delete-stok-title" onclick="if (event.target === this) closeDeleteStokModal()">
+    <div class="modal-dialog modal-dialog-minimal">
+        <div class="modal-header" style="padding-bottom:12px;">
+            <div class="modal-title-row" style="margin-bottom:0;">
+                <div style="display:flex; align-items:center; gap:10px;">
+                    <span style="width:36px; height:36px; border-radius:10px; background:var(--red-bg); color:var(--red-text); display:inline-flex; align-items:center; justify-content:center; flex-shrink:0;">
+                        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0Z"/>
+                            <line x1="12" y1="9" x2="12" y2="13"/>
+                            <line x1="12" y1="17" x2="12.01" y2="17"/>
+                        </svg>
+                    </span>
+                    <div>
+                        <h2 id="modal-delete-stok-title" style="margin:0; font-size:17px; font-weight:800;">Peringatan Hapus Bahan Baku</h2>
+                        <div style="font-size:12.5px; color:var(--text-muted); margin-top:2px;">Tindakan ini bersifat permanen dan tidak dapat dibatalkan.</div>
+                    </div>
+                </div>
+                <button type="button" class="modal-close" aria-label="Tutup peringatan" onclick="closeDeleteStokModal()">&times;</button>
+            </div>
+        </div>
+
+        <div class="modal-body" style="display:grid; gap:12px;">
+            <div style="font-size:13.5px; color:var(--text);">
+                Apakah Anda yakin ingin menghapus bahan baku <strong id="delete-stok-nama">-</strong>
+                (<span id="delete-stok-qty" style="color:var(--text-muted);">-</span>)?
+            </div>
+
+            <div id="delete-stok-warning-box" class="alert alert-error" style="margin:0; font-size:12.5px; line-height:1.55;">
+                Menghapus bahan baku ini akan menghilangkan datanya secara permanen dari daftar stok.
+            </div>
+        </div>
+
+        <div class="modal-footer" style="justify-content:flex-end;">
+            <button type="button" class="btn" onclick="closeDeleteStokModal()">Batal</button>
+            <form id="delete-stok-form" method="post" style="margin:0;">
+                <?= csrf_field() ?>
+                <button type="submit" class="btn btn-danger">Ya, Hapus Permanen</button>
+            </form>
+        </div>
+    </div>
+</div>
+<?php endif; ?>
+
 <script>
 const STOK_DETAIL_DATA = <?= json_encode($stokDetailPayload, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT | JSON_UNESCAPED_UNICODE) ?>;
+let activeStokModalId = null;
 
 function escHtml(str) {
     return String(str ?? '')
@@ -429,6 +492,8 @@ function fmtNumId(val) {
 function openStokDetailModal(bahanId, initialTab) {
     const item = STOK_DETAIL_DATA[bahanId];
     if (!item) return;
+
+    activeStokModalId = bahanId;
 
     document.getElementById('modal-stok-title').textContent = item.nama;
     const badge = document.getElementById('modal-stok-badge');
@@ -526,8 +591,50 @@ function updateMutasiHint() {
     }
 }
 
+function openDeleteStokModal(bahanId) {
+    const item = STOK_DETAIL_DATA[bahanId];
+    const modal = document.getElementById('stok-delete-modal');
+    if (!item || !modal) return;
+
+    closeStokDetailModal();
+
+    document.getElementById('delete-stok-nama').textContent = item.nama;
+    document.getElementById('delete-stok-qty').textContent = 'stok saat ini: ' + item.stok_text + ' ' + item.satuan;
+    document.getElementById('delete-stok-form').action = item.hapus_url;
+
+    const warnItems = [];
+    if (item.menu_list && item.menu_list.length > 0) {
+        const menuNames = item.menu_list.map(m => m.nama).join(', ');
+        warnItems.push('Bahan ini sedang digunakan di <strong>' + item.menu_list.length + ' resep menu</strong> (' + escHtml(menuNames) + '). Menghapus bahan ini akan melepasnya dari komposisi resep menu tersebut.');
+    }
+    if (item.riwayat && item.riwayat.length > 0) {
+        warnItems.push('Riwayat mutasi stok bahan ini (<strong>' + item.riwayat.length + ' catatan</strong>) juga akan ikut terhapus, namun jejak penghapusan tetap tercatat di Audit Log.');
+    }
+    if (warnItems.length === 0) {
+        warnItems.push('Data bahan baku ini akan dihapus secara permanen dari daftar stok dan tidak dapat dikembalikan.');
+    }
+
+    const warnBox = document.getElementById('delete-stok-warning-box');
+    warnBox.innerHTML = '<strong>Perhatian sebelum menghapus:</strong><ul style="margin:6px 0 0; padding-left:18px;">'
+        + warnItems.map(w => '<li>' + w + '</li>').join('')
+        + '</ul>';
+
+    modal.classList.add('open');
+    document.body.style.overflow = 'hidden';
+}
+
+function closeDeleteStokModal() {
+    const modal = document.getElementById('stok-delete-modal');
+    if (!modal) return;
+    modal.classList.remove('open');
+    document.body.style.overflow = '';
+}
+
 document.addEventListener('keydown', function (e) {
-    if (e.key === 'Escape') closeStokDetailModal();
+    if (e.key === 'Escape') {
+        closeDeleteStokModal();
+        closeStokDetailModal();
+    }
 });
 </script>
 <?= $this->endSection() ?>

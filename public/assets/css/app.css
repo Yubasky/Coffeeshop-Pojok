@@ -106,6 +106,16 @@ button, input, select, textarea {
   border-color: #fecaca;
 }
 .btn-danger-soft:hover { background: #fecaca; }
+.btn-danger {
+  background: #dc2626;
+  color: #fff;
+  border-color: #dc2626;
+}
+.btn-danger:hover {
+  background: #b91c1c;
+  border-color: #b91c1c;
+  box-shadow: 0 4px 12px rgba(220, 38, 38, 0.22);
+}
 .btn-sm { padding: 6px 12px; font-size: 12.5px; border-radius: var(--radius-sm); }
 .btn-block { width: 100%; }
 
@@ -1218,11 +1228,9 @@ tr:last-child td { border-bottom: none; }
 @keyframes contentFadeIn {
   from {
     opacity: 0;
-    transform: translateY(6px);
   }
   to {
     opacity: 1;
-    transform: translateY(0);
   }
 }
 
@@ -1240,7 +1248,7 @@ tr:last-child td { border-bottom: none; }
 .owner-main,
 .staff-container,
 .mobile-content {
-  animation: contentFadeIn .24s var(--ease-out) both;
+  animation: contentFadeIn .24s var(--ease-out);
 }
 
 .owner-nav-link {

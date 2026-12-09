@@ -37,6 +37,10 @@ final class OwnerMenuCrudTest extends CIUnitTestCase
         $body = $result->getBody();
         $this->assertStringContainsString('enctype="multipart/form-data"', $body);
         $this->assertStringContainsString('id="menu-add-modal"', $body);
+        $this->assertStringContainsString('id="add-menu-resep-rows"', $body);
+        $this->assertStringContainsString('id="menu-delete-modal"', $body);
+        $this->assertStringContainsString('Peringatan Hapus Menu', $body);
+        $this->assertStringNotContainsString('confirm(', $body);
         $this->assertStringContainsString('class="switch-slider"', $body);
         $this->assertStringContainsString('openEditMenuModal(', $body);
         $this->assertStringNotContainsString('Kelola Resep (', $body);
@@ -49,12 +53,14 @@ final class OwnerMenuCrudTest extends CIUnitTestCase
         $session                  = $this->ownerSession;
         $session['last_activity'] = time();
 
-        // 1. Tambah menu baru
+        // 1. Tambah menu baru beserta komposisi resep
         $addRes = $this->withSession($session)->post('owner/menu/tambah', [
-            'nama'      => 'Kopi Uji Spesial',
-            'kategori'  => 'KOPI',
-            'harga'     => 25000,
-            'deskripsi' => 'Racikan uji otomatis',
+            'nama'           => 'Kopi Uji Spesial',
+            'kategori'       => 'KOPI',
+            'harga'          => 25000,
+            'deskripsi'      => 'Racikan uji otomatis',
+            'resep_bahan_id' => ['1', '2', ''],
+            'resep_jumlah'   => ['18', '150', ''],
         ]);
         $addRes->assertRedirectTo(site_url('owner/menu'));
 
@@ -67,6 +73,11 @@ final class OwnerMenuCrudTest extends CIUnitTestCase
             }
         }
         $this->assertNotNull($added);
+        $this->assertCount(2, $added['resep'] ?? []);
+        $this->assertSame(1, $added['resep'][0]['bahan_baku_id']);
+        $this->assertSame(18.0, $added['resep'][0]['jumlah_dibutuhkan']);
+        $this->assertSame(2, $added['resep'][1]['bahan_baku_id']);
+        $this->assertSame(150.0, $added['resep'][1]['jumlah_dibutuhkan']);
         $savedSession = $_SESSION;
 
         // 2. Edit menu (nama, kategori, harga, deskripsi)

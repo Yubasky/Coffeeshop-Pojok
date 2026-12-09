@@ -80,6 +80,86 @@ class StokService
     }
 
     /**
+     * Menghapus bahan baku beserta relasi resep_menu dan riwayat_stok terkait dalam satu transaksi,
+     * lalu mencatat jejak penghapusan secara permanen ke log_aktivitas.
+     *
+     * @return array{nama: string, satuan: string, stok_terakhir: float, jumlah_resep: int, jumlah_riwayat: int, menu_terdampak: string[]}
+     */
+    public function hapusBahanBaku(int $bahanBakuId, int $penggunaId): array
+    {
+        $db       = Database::connect();
+        $logModel = new LogAktivitasModel($db);
+
+        $db->transException(true)->transStart();
+
+        $row = $db->query(
+            'SELECT bahan_baku_id, nama, satuan, stok_terkini FROM bahan_baku WHERE bahan_baku_id = ? FOR UPDATE',
+            [$bahanBakuId]
+        )->getRowArray();
+
+        if (! $row) {
+            throw new RuntimeException('Bahan baku tidak ditemukan.');
+        }
+
+        $resepMenus = $db->table('resep_menu rm')
+            ->select('m.nama')
+            ->join('menu m', 'm.menu_id = rm.menu_id', 'inner')
+            ->where('rm.bahan_baku_id', $bahanBakuId)
+            ->orderBy('m.nama', 'ASC')
+            ->get()
+            ->getResultArray();
+
+        $menuTerdampak = array_values(array_map(static fn(array $r): string => (string) $r['nama'], $resepMenus));
+        $jumlahResep   = count($menuTerdampak);
+        $jumlahRiwayat = (int) $db->table('riwayat_stok')
+            ->where('bahan_baku_id', $bahanBakuId)
+            ->countAllResults();
+
+        if ($jumlahResep > 0) {
+            $db->table('resep_menu')->where('bahan_baku_id', $bahanBakuId)->delete();
+        }
+        if ($jumlahRiwayat > 0) {
+            $db->table('riwayat_stok')->where('bahan_baku_id', $bahanBakuId)->delete();
+        }
+
+        $db->table('bahan_baku')->where('bahan_baku_id', $bahanBakuId)->delete();
+
+        $keterangan = 'Menghapus bahan baku "' . $row['nama'] . '" (sisa stok ' . (float) $row['stok_terkini'] . ' ' . $row['satuan'] . ')';
+        if ($jumlahResep > 0) {
+            $keterangan .= '; dilepas dari ' . $jumlahResep . ' resep menu (' . implode(', ', $menuTerdampak) . ')';
+        }
+
+        $logModel->catat(
+            $penggunaId,
+            'HAPUS_BAHAN_BAKU',
+            'bahan_baku',
+            $bahanBakuId,
+            [
+                'nama'           => $row['nama'],
+                'satuan'         => $row['satuan'],
+                'stok_terakhir'  => (float) $row['stok_terkini'],
+                'jumlah_resep'   => $jumlahResep,
+                'jumlah_riwayat' => $jumlahRiwayat,
+                'menu_terdampak' => $menuTerdampak,
+            ],
+            $keterangan
+        );
+
+        $this->sinkronkanKetersediaanMenu($db, $penggunaId, true);
+
+        $db->transComplete();
+
+        return [
+            'nama'           => (string) $row['nama'],
+            'satuan'         => (string) $row['satuan'],
+            'stok_terakhir'  => (float) $row['stok_terkini'],
+            'jumlah_resep'   => $jumlahResep,
+            'jumlah_riwayat' => $jumlahRiwayat,
+            'menu_terdampak' => $menuTerdampak,
+        ];
+    }
+
+    /**
      * Melakukan mutasi stok (MASUK atau PENYESUAIAN) menggunakan SELECT ... FOR UPDATE.
      */
     public function sesuaikanStok(

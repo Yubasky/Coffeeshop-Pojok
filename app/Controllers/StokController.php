@@ -411,6 +411,55 @@ class StokController extends BaseController
         return redirect()->to('/stok')->with('success', 'Bahan baku "' . $nama . '" berhasil ditambahkan.');
     }
 
+    public function hapus(int $id)
+    {
+        $user = session()->get('user');
+        if (($user['role'] ?? '') !== 'OWNER') {
+            return redirect()->to('/stok')->with('error', 'Hanya Owner yang dapat menghapus bahan baku.');
+        }
+
+        if (DbHelper::isReady()) {
+            try {
+                $hasil = (new StokService())->hapusBahanBaku($id, (int) ($user['id'] ?? 1));
+            } catch (Throwable $e) {
+                return redirect()->back()->with('error', $e->getMessage());
+            }
+
+            $msg = 'Bahan baku "' . $hasil['nama'] . '" berhasil dihapus.';
+            if ($hasil['jumlah_resep'] > 0) {
+                $msg .= ' Bahan juga telah dilepas dari ' . $hasil['jumlah_resep'] . ' resep menu.';
+            }
+
+            return redirect()->to('/stok')->with('success', $msg);
+        }
+
+        MockDataService::initSession();
+        $bahan   = MockDataService::getBahan();
+        $deleted = null;
+        $sisa    = [];
+
+        foreach ($bahan as $b) {
+            if ((int) ($b['id'] ?? 0) === $id) {
+                $deleted = $b;
+                continue;
+            }
+            $sisa[] = $b;
+        }
+
+        if (! $deleted) {
+            return redirect()->back()->with('error', 'Bahan baku tidak ditemukan.');
+        }
+
+        session()->set('mock_bahan', $sisa);
+        MockDataService::addAudit(
+            ($user['nama'] ?? 'Owner') . ' / OWNER',
+            'Hapus Bahan Baku',
+            (string) $deleted['nama'] . ' (sisa stok ' . (float) ($deleted['stok'] ?? 0) . ' ' . ($deleted['satuan'] ?? '') . ')'
+        );
+
+        return redirect()->to('/stok')->with('success', 'Bahan baku "' . $deleted['nama'] . '" berhasil dihapus.');
+    }
+
     public function koreksi(int $id)
     {
         $delta        = (float) $this->request->getPost('delta');

@@ -64,6 +64,7 @@ $routes->group('stok', ['filter' => ['auth', 'role:OWNER,KASIR,BARISTA']], stati
     $routes->post('nonaktifkan-menu/(:num)', 'StokController::nonaktifkanMenuTerkait/$1');
     $routes->post('opname-shift', 'StokController::opnameShift');
 });
+$routes->post('stok/hapus/(:num)', 'StokController::hapus/$1', ['filter' => ['auth', 'role:OWNER']]);
 
 // Owner (FR-04, FR-14, FR-15, FR-20 - FR-22)
 $routes->group('owner', ['filter' => ['auth', 'role:OWNER']], static function ($routes) {

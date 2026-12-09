@@ -161,12 +161,12 @@ $bahanPayload = array_map(static function (array $b): array {
 
 <!-- Modal Minimalis Tambah Menu Baru -->
 <div id="menu-add-modal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="modal-add-menu-title" onclick="if (event.target === this) closeAddMenuModal()">
-    <div class="modal-dialog modal-dialog-minimal">
+    <div class="modal-dialog modal-dialog-minimal" style="max-width:560px;">
         <div class="modal-header" style="padding-bottom:12px;">
             <div class="modal-title-row" style="margin-bottom:0;">
                 <div>
                     <h2 id="modal-add-menu-title" style="margin:0; font-size:18px; font-weight:800;">Tambah Menu Baru</h2>
-                    <div style="font-size:12.5px; color:var(--text-muted); margin-top:2px;">Lengkapi detail singkat untuk menambahkan menu ke katalog.</div>
+                    <div style="font-size:12.5px; color:var(--text-muted); margin-top:2px;">Lengkapi detail menu dan komposisi resep bahan baku per porsi.</div>
                 </div>
                 <button type="button" class="modal-close" aria-label="Tutup modal" onclick="closeAddMenuModal()">&times;</button>
             </div>
@@ -221,6 +221,17 @@ $bahanPayload = array_map(static function (array $b): array {
                             <button type="button" id="add-menu-clear-img" class="btn btn-sm btn-danger-soft" style="display:none;" onclick="clearAddMenuImage()" aria-label="Hapus foto">&times;</button>
                         </div>
                     </div>
+                </div>
+
+                <div style="border-top:1px solid var(--border); padding-top:12px;">
+                    <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:6px;">
+                        <div>
+                            <label class="form-label" style="margin-bottom:0;">Komposisi Resep <span style="font-weight:400;">(Opsional)</span></label>
+                            <div style="font-size:11.5px; color:var(--text-muted);">Takaran bahan baku per 1 porsi menu untuk pemotongan stok otomatis.</div>
+                        </div>
+                        <button type="button" class="btn btn-sm" id="btn-add-menu-resep-row" onclick="addNewMenuResepRow()">+ Tambah Bahan</button>
+                    </div>
+                    <div id="add-menu-resep-rows" style="display:grid; gap:8px; margin-top:8px;"></div>
                 </div>
             </form>
         </div>
@@ -292,14 +303,52 @@ $bahanPayload = array_map(static function (array $b): array {
         </div>
 
         <div class="modal-footer">
-            <form id="edit-menu-delete-form" method="post" onsubmit="return confirmDeleteMenu()">
-                <?= csrf_field() ?>
-                <button type="submit" class="btn btn-sm btn-danger-soft">Hapus Menu</button>
-            </form>
+            <button type="button" class="btn btn-sm btn-danger-soft" onclick="openDeleteMenuModal()">Hapus Menu</button>
             <div style="display:flex; gap:8px; align-items:center;">
                 <button type="button" class="btn" id="edit-menu-cancel-btn" onclick="closeEditMenuModal()">Batal</button>
                 <button type="submit" form="edit-menu-detail-form" id="edit-menu-save-btn" class="btn btn-primary">Simpan Perubahan</button>
             </div>
+        </div>
+    </div>
+</div>
+
+<!-- Modal Peringatan Konfirmasi Hapus Menu -->
+<div id="menu-delete-modal" class="modal-backdrop" role="alertdialog" aria-modal="true" aria-labelledby="modal-delete-menu-title" onclick="if (event.target === this) closeDeleteMenuModal()">
+    <div class="modal-dialog modal-dialog-minimal">
+        <div class="modal-header" style="padding-bottom:12px;">
+            <div class="modal-title-row" style="margin-bottom:0;">
+                <div style="display:flex; align-items:center; gap:10px;">
+                    <span style="width:36px; height:36px; border-radius:10px; background:var(--red-bg); color:var(--red-text); display:inline-flex; align-items:center; justify-content:center; flex-shrink:0;">
+                        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0Z"/>
+                            <line x1="12" y1="9" x2="12" y2="13"/>
+                            <line x1="12" y1="17" x2="12.01" y2="17"/>
+                        </svg>
+                    </span>
+                    <div>
+                        <h2 id="modal-delete-menu-title" style="margin:0; font-size:17px; font-weight:800;">Peringatan Hapus Menu</h2>
+                        <div style="font-size:12.5px; color:var(--text-muted); margin-top:2px;">Tindakan ini bersifat permanen dan tidak dapat dibatalkan.</div>
+                    </div>
+                </div>
+                <button type="button" class="modal-close" aria-label="Tutup peringatan" onclick="closeDeleteMenuModal()">&times;</button>
+            </div>
+        </div>
+
+        <div class="modal-body" style="display:grid; gap:12px;">
+            <div style="font-size:13.5px; color:var(--text);">
+                Apakah Anda yakin ingin menghapus menu <strong id="delete-menu-nama">-</strong> dari katalog?
+            </div>
+            <div id="delete-menu-warning-box" class="alert alert-error" style="margin:0; font-size:12.5px; line-height:1.55;">
+                Menu ini akan dihapus secara permanen beserta komposisi resepnya.
+            </div>
+        </div>
+
+        <div class="modal-footer" style="justify-content:flex-end;">
+            <button type="button" class="btn" onclick="closeDeleteMenuModal()">Batal</button>
+            <form id="delete-menu-form" method="post" style="margin:0;">
+                <?= csrf_field() ?>
+                <button type="submit" class="btn btn-danger">Ya, Hapus Permanen</button>
+            </form>
         </div>
     </div>
 </div>
@@ -310,6 +359,7 @@ const DAFTAR_BAHAN_DATA = <?= json_encode($bahanPayload, JSON_HEX_TAG | JSON_HEX
 const CSRF_NAME = <?= json_encode(csrf_token()) ?>;
 const CSRF_HASH = <?= json_encode(csrf_hash()) ?>;
 
+let activeEditMenuId = null;
 let activeEditMenuName = '';
 
 function escHtml(str) {
@@ -328,11 +378,70 @@ function csrfInputHtml() {
 function openAddMenuModal() {
     const modal = document.getElementById('menu-add-modal');
     if (!modal) return;
+    initAddMenuResepRows();
     modal.classList.add('open');
     document.body.style.overflow = 'hidden';
     setTimeout(function () {
         document.getElementById('add-menu-nama')?.focus();
     }, 40);
+}
+
+function initAddMenuResepRows() {
+    const container = document.getElementById('add-menu-resep-rows');
+    const addBtn = document.getElementById('btn-add-menu-resep-row');
+    if (!container) return;
+
+    if (!DAFTAR_BAHAN_DATA || DAFTAR_BAHAN_DATA.length === 0) {
+        container.innerHTML = '<div style="font-size:12.5px; color:var(--text-muted); padding:10px 12px; background:var(--surface-subtle); border:1px solid var(--border); border-radius:var(--radius-md);">Belum ada data bahan baku. Tambahkan bahan di halaman <strong>Stok Bahan Baku</strong> terlebih dahulu jika ingin mengisi resep.</div>';
+        if (addBtn) addBtn.style.display = 'none';
+        return;
+    }
+
+    if (addBtn) addBtn.style.display = 'inline-flex';
+    if (container.querySelectorAll('.add-resep-row').length === 0) {
+        container.innerHTML = '';
+        addNewMenuResepRow();
+    }
+}
+
+function addNewMenuResepRow() {
+    const container = document.getElementById('add-menu-resep-rows');
+    if (!container || !DAFTAR_BAHAN_DATA || DAFTAR_BAHAN_DATA.length === 0) return;
+
+    const row = document.createElement('div');
+    row.className = 'add-resep-row';
+    row.style.cssText = 'display:flex; gap:8px; align-items:center; flex-wrap:wrap;';
+
+    let optionsHtml = '<option value="">— Pilih bahan baku —</option>';
+    DAFTAR_BAHAN_DATA.forEach(function (b) {
+        optionsHtml += '<option value="' + escHtml(b.id) + '">' + escHtml(b.nama) + ' (' + escHtml(b.satuan) + ')</option>';
+    });
+
+    row.innerHTML = '<select name="resep_bahan_id[]" class="input" style="flex:1; min-width:200px; padding:7px 10px;" onchange="syncAddResepRowValidity(this)">'
+        + optionsHtml
+        + '</select>'
+        + '<input type="number" name="resep_jumlah[]" step="0.01" min="0.01" class="input" style="width:115px; padding:7px 10px;" placeholder="Takaran" oninput="syncAddResepRowValidity(this)">'
+        + '<button type="button" class="btn-icon-danger" style="width:32px; height:32px; border-radius:var(--radius-sm);" title="Hapus baris bahan" aria-label="Hapus baris bahan" onclick="removeAddMenuResepRow(this)">&times;</button>';
+
+    container.appendChild(row);
+}
+
+function syncAddResepRowValidity(el) {
+    const row = el.closest('.add-resep-row');
+    if (!row) return;
+    const select = row.querySelector('select[name="resep_bahan_id[]"]');
+    const input = row.querySelector('input[name="resep_jumlah[]"]');
+    if (!select || !input) return;
+
+    const hasBahan = select.value !== '';
+    const hasJumlah = input.value !== '';
+    select.required = hasJumlah;
+    input.required = hasBahan;
+}
+
+function removeAddMenuResepRow(btn) {
+    const row = btn.closest('.add-resep-row');
+    if (row) row.remove();
 }
 
 function closeAddMenuModal() {
@@ -394,6 +503,7 @@ function openEditMenuModal(menuId, initialTab = 'detail') {
     const menu = MENUS_MODAL_DATA[menuId];
     if (!menu) return;
 
+    activeEditMenuId = menuId;
     activeEditMenuName = menu.nama;
     document.getElementById('modal-menu-title').textContent = 'Edit Menu: ' + menu.nama;
     document.getElementById('tab-resep-count').textContent = String((menu.resep || []).length);
@@ -422,7 +532,6 @@ function openEditMenuModal(menuId, initialTab = 'detail') {
         hapusWrap.style.display = 'none';
     }
 
-    document.getElementById('edit-menu-delete-form').action = menu.deleteUrl;
     renderModalResepTab(menu);
     switchEditModalTab(initialTab);
 
@@ -497,12 +606,43 @@ function renderModalResepTab(menu) {
     container.innerHTML = html;
 }
 
-function confirmDeleteMenu() {
-    return confirm('Yakin ingin menghapus menu "' + activeEditMenuName + '"?');
+function openDeleteMenuModal() {
+    const menu = activeEditMenuId !== null ? MENUS_MODAL_DATA[activeEditMenuId] : null;
+    const modal = document.getElementById('menu-delete-modal');
+    if (!menu || !modal) return;
+
+    closeEditMenuModal();
+
+    document.getElementById('delete-menu-nama').textContent = menu.nama;
+    document.getElementById('delete-menu-form').action = menu.deleteUrl;
+
+    const resepCount = (menu.resep || []).length;
+    const warnItems = [];
+    if (resepCount > 0) {
+        warnItems.push('Komposisi resep menu ini (<strong>' + resepCount + ' bahan baku</strong>) akan ikut terhapus secara permanen.');
+    } else {
+        warnItems.push('Data menu ini akan dihapus secara permanen dari katalog dan tidak dapat dikembalikan.');
+    }
+    warnItems.push('Jika menu ini sudah pernah tercatat pada riwayat pesanan, penghapusan akan ditolak otomatis oleh sistem (gunakan tombol Nonaktifkan).');
+
+    document.getElementById('delete-menu-warning-box').innerHTML = '<strong>Perhatian sebelum menghapus:</strong><ul style="margin:6px 0 0; padding-left:18px;">'
+        + warnItems.map(function (w) { return '<li>' + w + '</li>'; }).join('')
+        + '</ul>';
+
+    modal.classList.add('open');
+    document.body.style.overflow = 'hidden';
+}
+
+function closeDeleteMenuModal() {
+    const modal = document.getElementById('menu-delete-modal');
+    if (!modal) return;
+    modal.classList.remove('open');
+    document.body.style.overflow = '';
 }
 
 document.addEventListener('keydown', function (e) {
     if (e.key === 'Escape') {
+        closeDeleteMenuModal();
         closeAddMenuModal();
         closeEditMenuModal();
     }
